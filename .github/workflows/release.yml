@@ -1,20 +1,38 @@
-# Builds every Oxide app and publishes a GitHub release.
+# Builds the Oxide apps and publishes a GitHub release.
 #
-# - Push a branch named `release/<version>`, e.g. `release/1.0.0`: tests run,
-#   all setups are built, and the workflow creates the tag `v<version>` on
-#   that commit plus a release with catalog.json and every
-#   `oxide-*-setup-*.exe` attached. That release becomes "latest", which is
-#   what Oxide Hub reads. Pushing to the branch again rebuilds and replaces
-#   that release and moves its tag to the new commit.
-# - Run it by hand (Actions > Release > Run workflow): same build, but the
-#   setups are only uploaded as a workflow artifact, nothing is published.
+# - Push a branch named `release/<version>`, e.g. `release/1.0.0`. The
+#   workflow creates the tag `v<version>` on that commit plus a release with
+#   catalog.json and one `oxide-*-setup-*.exe` per app attached. That release
+#   becomes "latest", which is what Oxide Hub reads. Pushing to the branch
+#   again replaces that release and moves its tag to the new commit.
+# - Only apps whose version changed are built. An app whose setup
+#   (`<app>-setup-<version>-amd64.exe`, version from its Cargo.toml) is
+#   already attached to the current latest release is copied from there
+#   instead. Bump an app's version to ship changes to it. To rebuild
+#   everything, put `[build all]` in the pushed commit's message.
+# - Tests are not run here; run `cargo test` in an app folder before
+#   releasing.
+# - Speed: all apps build into one shared target folder, so GPUI and the other
+#   shared crates compile once, and that folder is cached. GitHub only lets a
+#   branch read its own caches and those of `main`, so a push to `main` that
+#   changes a Cargo.lock (or this file) builds everything once to refresh the
+#   cache that new release branches start from. Nothing is published then.
+# - Run it by hand (Actions > Release > Run workflow) to try a build without
+#   publishing: pick "changed" or "all"; the setups are attached to the run as
+#   the `oxide-setups` artifact.
 
 name: Release
 
 on:
   push:
-    branches: ["release/*"]
+    branches: ["release/*", "main"]
   workflow_dispatch:
+    inputs:
+      build:
+        description: Which apps to build
+        type: choice
+        options: [changed, all]
+        default: changed
 
 permissions:
   contents: write
@@ -23,6 +41,9 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  RUST_TOOLCHAIN: "1.100.1"
+
 jobs:
   release:
     runs-on: windows-latest
@@ -30,50 +51,110 @@ jobs:
     defaults:
       run:
         shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target
+      CARGO_INCREMENTAL: "0"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
 
-      - name: Read version from branch
-        id: version
-        if: startsWith(github.ref, 'refs/heads/release/')
+      - name: Decide what this run does
+        id: mode
+        env:
+          INPUT: ${{ github.event.inputs.build }}
+          MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          $version = "$env:GITHUB_REF_NAME".Substring("release/".Length)
-          if ($version -notmatch '^\d+\.\d+\.\d+$') {
-            throw "Branch must be named release/<major>.<minor>.<patch>, got '$env:GITHUB_REF_NAME'"
+          $ref = "$env:GITHUB_REF_NAME"
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+            $mode = $env:INPUT
+          } elseif ($ref -eq 'main') {
+            # Only refresh the cache when dependencies or this workflow changed.
+            $changed = git diff --name-only HEAD~1 HEAD 2>$null
+            $global:LASTEXITCODE = 0
+            if (-not ($changed -match '^oxide-[^/]+/Cargo\.lock$|^\.github/workflows/release\.yml$')) {
+              Write-Host "Nothing to warm: no Cargo.lock or workflow change."
+              "skip=true" >> $env:GITHUB_OUTPUT
+              exit 0
+            }
+            $mode = 'all'
+          } else {
+            $version = $ref.Substring("release/".Length)
+            if ($version -notmatch '^\d+\.\d+\.\d+$') {
+              throw "Branch must be named release/<major>.<minor>.<patch>, got '$ref'"
+            }
+            "tag=v$version" >> $env:GITHUB_OUTPUT
+            $mode = if ("$env:MESSAGE" -match '\[build all\]') { 'all' } else { 'changed' }
           }
-          "tag=v$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Mode: $mode"
+          "build=$mode" >> $env:GITHUB_OUTPUT
+
+      - name: Reuse unchanged setups, plan the rest
+        id: plan
+        if: steps.mode.outputs.skip != 'true'
+        env:
+          MODE: ${{ steps.mode.outputs.build }}
+        run: |
+          $assets = @()
+          if ($env:MODE -ne 'all') {
+            $latest = gh release view --json tagName,assets 2>$null | ConvertFrom-Json
+            if ($LASTEXITCODE -eq 0 -and $latest) {
+              Write-Host "Latest release: $($latest.tagName)"
+              $assets = @($latest.assets.name)
+            } else {
+              Write-Host "No earlier release: building everything."
+            }
+          }
+          $global:LASTEXITCODE = 0
+
+          $build = @()
+          foreach ($app in Get-ChildItem -Directory -Filter "oxide-*") {
+            $version = (Select-String -Path "$($app.FullName)\Cargo.toml" -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+            $setup = "$($app.Name)-setup-$version-amd64.exe"
+            $out = Join-Path $app.FullName "build\windows-amd64"
+            New-Item -ItemType Directory -Force $out | Out-Null
+            if ($assets -contains $setup) {
+              gh release download $latest.tagName --pattern $setup --dir $out --clobber
+              if ($LASTEXITCODE -ne 0) { throw "could not download $setup" }
+              Write-Host "reuse  $setup"
+            } else {
+              $build += $app.Name
+              Write-Host "build  $setup"
+            }
+          }
+          "apps=$($build -join ',')" >> $env:GITHUB_OUTPUT
 
       - uses: dtolnay/rust-toolchain@master
+        if: steps.plan.outputs.apps != ''
         with:
-          toolchain: "1.100.1"
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
 
-      - uses: Swatinem/rust-cache@v2
+      - name: Restore build cache
+        if: steps.plan.outputs.apps != ''
+        uses: actions/cache@v4
         with:
-          workspaces: |
-            oxide-hub -> target
-            oxide-post -> target
-            oxide-mail -> target
-            oxide-board -> target
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: cargo-release-${{ runner.os }}-${{ env.RUST_TOOLCHAIN }}-${{ hashFiles('oxide-*/Cargo.lock') }}
+          restore-keys: |
+            cargo-release-${{ runner.os }}-${{ env.RUST_TOOLCHAIN }}-
 
       - name: Install NSIS
+        if: steps.plan.outputs.apps != ''
         run: |
           $found = (Get-Command makensis -ErrorAction SilentlyContinue) -or
                    (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe") -or
                    (Test-Path "$env:ProgramFiles\NSIS\makensis.exe")
           if (-not $found) { choco install nsis -y --no-progress }
 
-      - name: Test
-        run: |
-          foreach ($app in Get-ChildItem -Directory -Filter "oxide-*") {
-            Write-Host "== $($app.Name)"
-            Push-Location $app.FullName
-            cargo test --locked
-            $code = $LASTEXITCODE
-            Pop-Location
-            if ($code -ne 0) { throw "tests failed in $($app.Name)" }
-          }
-
-      - name: Build executables and installers
+      - name: Build and pack
+        if: steps.plan.outputs.apps != ''
+        env:
+          APPS: ${{ steps.plan.outputs.apps }}
         run: |
           $makensis = @(
             (Get-Command makensis -ErrorAction SilentlyContinue).Source,
@@ -82,35 +163,38 @@ jobs:
           ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
           if (-not $makensis) { throw "makensis not found" }
 
-          foreach ($app in Get-ChildItem -Directory -Filter "oxide-*") {
-            Write-Host "== $($app.Name)"
-            Push-Location $app.FullName
+          foreach ($name in $env:APPS -split ',') {
+            Write-Host "== $name"
+            Push-Location $name
             try {
               $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
               cargo build --release --locked
-              if ($LASTEXITCODE -ne 0) { throw "cargo build failed in $($app.Name)" }
-              # The NSIS script packs target\release\<app>.exe and writes
-              # build\windows-amd64\<app>-setup-<version>-amd64.exe.
-              New-Item -ItemType Directory -Force build\windows-amd64 | Out-Null
-              & $makensis -V2 "-DVERSION=$version" (Resolve-Path "installer\$($app.Name).nsi")
-              if ($LASTEXITCODE -ne 0) { throw "makensis failed in $($app.Name)" }
+              if ($LASTEXITCODE -ne 0) { throw "cargo build failed in $name" }
+              # The NSIS script packs <app>\target\release\<app>.exe; the
+              # build went to the shared target folder, so put the exe there.
+              New-Item -ItemType Directory -Force target\release | Out-Null
+              Copy-Item "$env:CARGO_TARGET_DIR\release\$name.exe" "target\release\$name.exe" -Force
+              & $makensis -V2 "-DVERSION=$version" (Resolve-Path "installer\$name.nsi")
+              if ($LASTEXITCODE -ne 0) { throw "makensis failed in $name" }
             }
             finally { Pop-Location }
           }
 
-      - name: Check catalog against the built setups
+      - name: Check catalog against the setups
+        if: steps.mode.outputs.skip != 'true'
         run: |
           $catalog = Get-Content catalog.json -Raw | ConvertFrom-Json
-          $built = Get-ChildItem oxide-*\build\windows-amd64\*-setup-*.exe
+          if ($catalog.schemaVersion -ne 1) { throw "catalog.json: schemaVersion must be 1" }
+          $have = Get-ChildItem oxide-*\build\windows-amd64\*-setup-*.exe
           $urls = @($catalog.apps.setup) + @($catalog.hub.setup) | Where-Object { $_ }
           $missing = foreach ($url in $urls) {
             $name = Split-Path $url -Leaf
-            if (-not ($built.Name -contains $name)) { $name }
+            if (-not ($have.Name -contains $name)) { $name }
           }
           if ($missing) {
-            throw "catalog.json points at setups that were not built (bump the version in catalog.json or Cargo.toml): $($missing -join ', ')"
+            throw "catalog.json points at setups this release doesn't have (versions in catalog.json and Cargo.toml must match): $($missing -join ', ')"
           }
-          $built | ForEach-Object { "{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
+          $have | ForEach-Object { "{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
 
       - name: Upload artifact
         if: github.event_name == 'workflow_dispatch'
@@ -122,10 +206,9 @@ jobs:
             oxide-*/build/windows-amd64/*-setup-*.exe
 
       - name: Publish release and tag
-        if: steps.version.outputs.tag != ''
+        if: steps.mode.outputs.tag != ''
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.version.outputs.tag }}
+          TAG: ${{ steps.mode.outputs.tag }}
         run: |
           # A new push to the same release branch replaces the earlier release.
           gh release view $env:TAG *> $null

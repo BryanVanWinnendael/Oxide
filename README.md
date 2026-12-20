@@ -42,8 +42,9 @@ cargo run --release
 ```
 
 Executables and installers are built by GitHub Actions: pushing a
-`release/<version>` branch builds every app, packs each one with its NSIS
-script in `installer\`, and publishes the release. See
+`release/<version>` branch builds every app whose version changed, packs it
+with its NSIS script in `installer\`, reuses the other installers from the
+previous release, and publishes the release. See
 [RELEASING.md](RELEASING.md).
 
 ## Where things live

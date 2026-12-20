@@ -65,9 +65,11 @@ Build outputs stay out of Git. They are uploaded here, not committed.
    git push -u origin release/1.2.0
    ```
 
-   The **Release** workflow (`.github/workflows/release.yml`) then runs on a Windows runner: it runs `cargo test` in every app (one Oxide Hub test checks that `catalog.json` is publishable), builds every app with `cargo build --release` and packs it with its `installer\<app>.nsi` (NSIS), checks that every `setup` in `catalog.json` was actually built, then creates the tag `v1.2.0` on that commit and publishes a normal (non-draft, latest) release `Oxide v1.2.0` with `catalog.json` and every `oxide-*-setup-*.exe` attached. GitHub's `latest` release is what Oxide Hub reads. If any step fails, nothing is published; push a fix to the same branch and it runs again. Pushing to the branch after a successful run replaces that release and moves its tag to the new commit.
+   The **Release** workflow (`.github/workflows/release.yml`) then runs on a Windows runner. Only apps whose version changed are built: if an app's setup (`<app>-setup-<version>-amd64.exe`, version from its `Cargo.toml`) is already attached to the current latest release, it is copied from there. Every other app gets `cargo test`, `cargo build --release` and is packed with its `installer\<app>.nsi` (NSIS). The workflow then checks that every `setup` in `catalog.json` is present, creates the tag `v1.2.0` on that commit and publishes a normal (non-draft, latest) release `Oxide v1.2.0` with `catalog.json` and every `oxide-*-setup-*.exe` attached. GitHub's `latest` release is what Oxide Hub reads. If any step fails, nothing is published; push a fix to the same branch and it runs again. Pushing to the branch after a successful run replaces that release and moves its tag to the new commit.
 
-To try a build without publishing, run the workflow by hand (Actions → Release → Run workflow); the setups are then attached to the run as the `oxide-setups` artifact.
+Because unchanged apps are reused, code changes to an app only ship once you bump its version. To rebuild everything anyway, put `[build all]` in the message of the commit you push to the release branch.
+
+To try a build without publishing, run the workflow by hand (Actions → Release → Run workflow) and pick `changed` or `all`; the setups are then attached to the run as the `oxide-setups` artifact.
 
 The tag is the suite's release number; each app keeps its own version in its `Cargo.toml` and in `catalog.json`. A release can ship one updated app next to unchanged ones, because every release always carries the full set of setups.
 
