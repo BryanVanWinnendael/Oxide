@@ -57,9 +57,21 @@ Build outputs stay out of Git. They are uploaded here, not committed.
    - add or renumber `previewN.png` URLs if the pictures changed;
    - add a new object to `apps` for a new app and set `featured: true` if it should get a hero card;
    - update `updated`.
-4. Run `cargo test` in `oxide-hub`; one test checks that the root `catalog.json` is publishable.
-5. Create a GitHub release and upload **all** assets listed above. The pictures stay in the repository.
-6. Publish it as a normal release, not a draft or a pre-release. GitHub's `latest` release is what Oxide Hub reads.
+4. Commit and push to `main`.
+5. Create a release branch named after the suite version and push it:
+
+   ```
+   git switch -c release/1.2.0
+   git push -u origin release/1.2.0
+   ```
+
+   The **Release** workflow (`.github/workflows/release.yml`) then runs on a Windows runner: it runs `cargo test` in every app (one Oxide Hub test checks that `catalog.json` is publishable), runs `build.ps1`, checks that every `setup` in `catalog.json` was actually built, then creates the tag `v1.2.0` on that commit and publishes a normal (non-draft, latest) release `Oxide v1.2.0` with `catalog.json` and every `oxide-*-setup-*.exe` attached. GitHub's `latest` release is what Oxide Hub reads. If any step fails, nothing is published; push a fix to the same branch and it runs again. Pushing to the branch after a successful run replaces that release and moves its tag to the new commit.
+
+To try a build without publishing, run the workflow by hand (Actions → Release → Run workflow); the setups are then attached to the run as the `oxide-setups` artifact.
+
+The tag is the suite's release number; each app keeps its own version in its `Cargo.toml` and in `catalog.json`. A release can ship one updated app next to unchanged ones, because every release always carries the full set of setups.
+
+To release by hand instead, run `.\build.ps1` and upload `catalog.json` and all setups to a new GitHub release yourself.
 
 Oxide Hub checks the catalog on launch. `Ctrl+R` in the hub forces another check. If GitHub cannot be reached, the hub keeps working with the built-in list and shows a Retry button; nothing is invented or downloaded in the background.
 
