@@ -3,8 +3,8 @@
   "updated": "2026-12-12",
   "apps": [
     {
-      "id": "gopost",
-      "name": "Go Post",
+      "id": "oxidepost",
+      "name": "Oxide Post",
       "short": "HTTP workspace",
       "featured": true,
       "tagline": "Send requests, keep them in collections, and switch environments without leaving the desk.",
@@ -20,29 +20,29 @@
         "Local-first: no account, no cloud"
       ],
       "version": "1.0.0",
-      "identifier": "com.bryanvanwinnendael.gopost",
-      "exe": "go-post.exe",
-      "setup": "https://github.com/BryanVanWinnendael/Go-Things/releases/latest/download/go-post-setup-1.0.0-amd64.exe",
-      "preview": "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-post/resources/preview1.png",
-      "hero": "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-post/resources/preview1.png",
+      "identifier": "com.bryanvanwinnendael.oxidepost",
+      "exe": "oxide-post.exe",
+      "setup": "https://github.com/BryanVanWinnendael/Oxide/releases/latest/download/oxide-post-setup-1.0.0-amd64.exe",
+      "preview": "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-post/resources/preview1.png",
+      "hero": "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-post/resources/preview1.png",
       "screenshots": [
-        "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-post/resources/preview1.png",
-        "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-post/resources/preview2.png",
-        "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-post/resources/preview3.png"
+        "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-post/resources/preview1.png",
+        "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-post/resources/preview2.png",
+        "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-post/resources/preview3.png"
       ],
-      "previewLight": "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-post/resources/preview-light1.png",
-      "heroLight": "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-post/resources/preview-light1.png",
+      "previewLight": "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-post/resources/preview-light1.png",
+      "heroLight": "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-post/resources/preview-light1.png",
       "screenshotsLight": [
-        "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-post/resources/preview-light1.png",
-        "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-post/resources/preview-light2.png",
-        "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-post/resources/preview-light3.png"
+        "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-post/resources/preview-light1.png",
+        "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-post/resources/preview-light2.png",
+        "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-post/resources/preview-light3.png"
       ],
-      "icon": "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-post/resources/icon.png",
+      "icon": "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-post/resources/icon.png",
       "accent": "#10b981"
     },
     {
-      "id": "gomail",
-      "name": "Go Mail",
+      "id": "oxidemail",
+      "name": "Oxide Mail",
       "short": "Mail client",
       "featured": false,
       "tagline": "A focused IMAP and SMTP client with several accounts and provider presets that set themselves up.",
@@ -56,29 +56,29 @@
         "Local-first: no account, no cloud"
       ],
       "version": "1.0.0",
-      "identifier": "com.bryanvanwinnendael.gomail",
-      "exe": "go-mail.exe",
-      "setup": "https://github.com/BryanVanWinnendael/Go-Things/releases/latest/download/go-mail-setup-1.0.0-amd64.exe",
-      "preview": "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-mail/resources/preview1.png",
-      "hero": "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-mail/resources/preview1.png",
+      "identifier": "com.bryanvanwinnendael.oxidemail",
+      "exe": "oxide-mail.exe",
+      "setup": "https://github.com/BryanVanWinnendael/Oxide/releases/latest/download/oxide-mail-setup-1.0.0-amd64.exe",
+      "preview": "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-mail/resources/preview1.png",
+      "hero": "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-mail/resources/preview1.png",
       "screenshots": [
-        "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-mail/resources/preview1.png",
-        "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-mail/resources/preview2.png",
-        "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-mail/resources/preview3.png"
+        "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-mail/resources/preview1.png",
+        "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-mail/resources/preview2.png",
+        "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-mail/resources/preview3.png"
       ],
-      "previewLight": "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-mail/resources/preview-light1.png",
-      "heroLight": "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-mail/resources/preview-light1.png",
+      "previewLight": "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-mail/resources/preview-light1.png",
+      "heroLight": "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-mail/resources/preview-light1.png",
       "screenshotsLight": [
-        "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-mail/resources/preview-light1.png",
-        "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-mail/resources/preview-light2.png",
-        "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-mail/resources/preview-light3.png"
+        "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-mail/resources/preview-light1.png",
+        "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-mail/resources/preview-light2.png",
+        "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-mail/resources/preview-light3.png"
       ],
-      "icon": "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-mail/resources/icon.png",
+      "icon": "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-mail/resources/icon.png",
       "accent": "#2b3b79"
     },
     {
-      "id": "goboard",
-      "name": "Go Board",
+      "id": "oxideboard",
+      "name": "Oxide Board",
       "short": "Kanban boards",
       "featured": false,
       "tagline": "Plan work on kanban boards, with a separate set of boards for every workspace.",
@@ -93,29 +93,29 @@
         "Local-first: no account, no cloud"
       ],
       "version": "1.0.0",
-      "identifier": "com.bryanvanwinnendael.goboard",
-      "exe": "go-board.exe",
-      "setup": "https://github.com/BryanVanWinnendael/Go-Things/releases/latest/download/go-board-setup-1.0.0-amd64.exe",
-      "preview": "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-board/resources/preview1.png",
-      "hero": "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-board/resources/preview1.png",
+      "identifier": "com.bryanvanwinnendael.oxideboard",
+      "exe": "oxide-board.exe",
+      "setup": "https://github.com/BryanVanWinnendael/Oxide/releases/latest/download/oxide-board-setup-1.0.0-amd64.exe",
+      "preview": "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-board/resources/preview1.png",
+      "hero": "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-board/resources/preview1.png",
       "screenshots": [
-        "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-board/resources/preview1.png",
-        "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-board/resources/preview2.png",
-        "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-board/resources/preview3.png"
+        "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-board/resources/preview1.png",
+        "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-board/resources/preview2.png",
+        "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-board/resources/preview3.png"
       ],
-      "previewLight": "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-board/resources/preview-light1.png",
-      "heroLight": "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-board/resources/preview-light1.png",
+      "previewLight": "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-board/resources/preview-light1.png",
+      "heroLight": "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-board/resources/preview-light1.png",
       "screenshotsLight": [
-        "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-board/resources/preview-light1.png",
-        "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-board/resources/preview-light2.png",
-        "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-board/resources/preview-light3.png"
+        "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-board/resources/preview-light1.png",
+        "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-board/resources/preview-light2.png",
+        "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-board/resources/preview-light3.png"
       ],
-      "icon": "https://raw.githubusercontent.com/BryanVanWinnendael/Go-Things/main/go-board/resources/icon.png",
+      "icon": "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-board/resources/icon.png",
       "accent": "#ff7058"
     }
   ],
   "hub": {
     "version": "1.0.0",
-    "setup": "https://github.com/BryanVanWinnendael/Go-Things/releases/latest/download/go-hub-setup-1.0.0-amd64.exe"
+    "setup": "https://github.com/BryanVanWinnendael/Oxide/releases/latest/download/oxide-hub-setup-1.0.0-amd64.exe"
   }
 }

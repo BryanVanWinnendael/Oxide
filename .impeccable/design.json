@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-11-12T00:00:00Z",
-  "title": "Design System: Go Hub",
+  "title": "Design System: Oxide Hub",
   "extensions": {
     "colorMeta": {
       "primary": { "role": "primary", "displayName": "Theme extreme", "canonical": "#ffffff", "tonalRamp": ["#000000", "#1a1a1a", "#333333", "#666666", "#999999", "#cccccc", "#e6e6e6", "#ffffff"] },
@@ -37,7 +37,7 @@
       "kind": "button",
       "refersTo": "button-primary",
       "description": "White fill with dark ink on Nocturne, black fill with white ink on Daylight; the one primary action per state.",
-      "html": "<button class=\"ds-btn-primary\"><svg class=\"ds-btn-ic\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 4.2v10.4\"/><path d=\"m7.9 10.6 4.1 4.1 4.1-4.1\"/><path d=\"M5.2 19h13.6\"/></svg><span>Install Go Post</span></button>",
+      "html": "<button class=\"ds-btn-primary\"><svg class=\"ds-btn-ic\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 4.2v10.4\"/><path d=\"m7.9 10.6 4.1 4.1 4.1-4.1\"/><path d=\"M5.2 19h13.6\"/></svg><span>Install Oxide Post</span></button>",
       "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border-radius: 8px; border: none; background: #ffffff; color: #16171b; font-family: Segoe UI, system-ui, sans-serif; font-size: 12.5px; font-weight: 650; line-height: 1; cursor: pointer; transition: background 0.12s ease; } .ds-btn-primary:hover { background: #e6e6e6; } .ds-btn-primary:active { background: #cccccc; } .ds-btn-ic { width: 13px; height: 13px; }"
     },
     {
@@ -53,7 +53,7 @@
       "kind": "button",
       "refersTo": "button-danger",
       "description": "Filled bad color; used only after an inline confirmation.",
-      "html": "<button class=\"ds-btn-danger\"><svg class=\"ds-btn-ic\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.6 7h14.8\"/><path d=\"M9.4 7V5.3A1.3 1.3 0 0 1 10.7 4h2.6a1.3 1.3 0 0 1 1.3 1.3V7\"/><path d=\"m6.6 7 .8 12a1.9 1.9 0 0 0 1.9 1.8h5.4a1.9 1.9 0 0 0 1.9-1.8l.8-12\"/></svg><span>Remove Go Mail</span></button>",
+      "html": "<button class=\"ds-btn-danger\"><svg class=\"ds-btn-ic\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.6 7h14.8\"/><path d=\"M9.4 7V5.3A1.3 1.3 0 0 1 10.7 4h2.6a1.3 1.3 0 0 1 1.3 1.3V7\"/><path d=\"m6.6 7 .8 12a1.9 1.9 0 0 0 1.9 1.8h5.4a1.9 1.9 0 0 0 1.9-1.8l.8-12\"/></svg><span>Remove Oxide Mail</span></button>",
       "css": ".ds-btn-danger { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px; border-radius: 8px; border: none; background: #ff6b70; color: #ffffff; font-family: Segoe UI, system-ui, sans-serif; font-size: 12.5px; font-weight: 650; line-height: 1; cursor: pointer; transition: background 0.12s ease; } .ds-btn-danger:hover { background: #ff8286; } .ds-btn-danger:active { background: #d95a5e; } .ds-btn-ic { width: 13px; height: 13px; }"
     },
     {
@@ -85,7 +85,7 @@
       "kind": "card",
       "refersTo": "card",
       "description": "Field ground container with a one-pixel hairline.",
-      "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">Go Mail</div><div class=\"ds-card-body\">A focused IMAP and SMTP client.</div></div>",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">Oxide Mail</div><div class=\"ds-card-body\">A focused IMAP and SMTP client.</div></div>",
       "css": ".ds-card { background: #1d1d1d; border: 1px solid rgba(255,255,255,0.075); border-radius: 14px; padding: 12px 14px; } .ds-card-title { font-family: Segoe UI, system-ui, sans-serif; font-size: 14.5px; font-weight: 680; color: #f4f4f6; margin-bottom: 4px; } .ds-card-body { font-family: Segoe UI, system-ui, sans-serif; font-size: 11.5px; color: #8a8f9f; }"
     },
     {
@@ -107,7 +107,7 @@
   ],
   "narrative": {
     "northStar": "The Suite Storefront",
-    "overview": "A storefront for a two-app suite, not a download page. The featured app owns the top of the stage with a real screen, and the suite index sits directly below. It refuses the category default of a whole page made of same-size icon cards and a wall of marketing copy. Nocturne ground, a sidebar on the ground, a stage panel at radius 18, cards at radius 12-14, theme-extreme accent (white on Nocturne, black on Daylight), Segoe UI, one-pixel white-alpha borders, offset soft shadows, a frameless window with the brand in the sidebar top and the window controls in the stage header.",
+    "overview": "A storefront for a small app suite, not a download page. The featured app owns the top of the stage with a real screen, and the suite index sits directly below. It refuses the category default of a whole page made of same-size icon cards and a wall of marketing copy. Nocturne ground, a sidebar on the ground, a stage panel at radius 18, cards at radius 12-14, theme-extreme accent (white on Nocturne, black on Daylight), Segoe UI, one-pixel white-alpha borders, offset soft shadows, a frameless window with the brand in the sidebar top and the window controls in the stage header.",
     "keyCharacteristics": [
       "Storefront framing: one featured app with a real capture, then the suite index.",
       "Honest copy: no ratings, prices, download counts, or invented claims.",
@@ -121,7 +121,7 @@
     ],
     "dos": [
       "Do use real captures for every preview; nothing is a mockup.",
-      "Do name every action by its result (\"Install Go Post\", \"Open Go Post\").",
+      "Do name every action by its result (\"Install Oxide Post\", \"Open Oxide Post\").",
       "Do write status in words, not only color.",
       "Do keep the accent rare; it carries the primary action.",
       "Do persist the theme choice locally."

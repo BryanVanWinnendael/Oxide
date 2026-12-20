@@ -1,6 +1,6 @@
 ---
-name: Go Hub
-description: The home of the Go Things suite on Windows — reads a public catalog, installs, opens, and removes the apps.
+name: Oxide Hub
+description: The home of the Oxide suite on Windows — reads a public catalog, installs, opens, and removes the apps.
 colors:
   primary: "#ffffff"
   primary-hover: "#e6e6e6"
@@ -120,13 +120,13 @@ components:
     size: "34px"
 ---
 
-# Design System: Go Hub
+# Design System: Oxide Hub
 
 ## Overview
 
 **Creative North Star: "The Suite Storefront"**
 
-A storefront for a two-app suite, not a download page. The featured app owns the top of the stage with a real screen, and the suite index sits directly below. It refuses the category default of a whole page made of same-size icon cards and a wall of marketing copy. Nocturne ground `#0b0b0b`, a sidebar on the ground, a stage panel at radius 18, cards at radius 12–14, a theme-extreme accent (white on Nocturne, black on Daylight), Segoe UI, one-pixel white-alpha borders, offset soft shadows, a frameless window with the brand in the sidebar top and the window controls in the stage header.
+A storefront for a small app suite, not a download page. The featured app owns the top of the stage with a real screen, and the suite index sits directly below. It refuses the category default of a whole page made of same-size icon cards and a wall of marketing copy. Nocturne ground `#0b0b0b`, a sidebar on the ground, a stage panel at radius 18, cards at radius 12–14, a theme-extreme accent (white on Nocturne, black on Daylight), Segoe UI, one-pixel white-alpha borders, offset soft shadows, a frameless window with the brand in the sidebar top and the window controls in the stage header.
 
 **Key Characteristics:**
 
@@ -191,7 +191,7 @@ The palette is a two-theme system: Nocturne (default, dark) and Daylight, plus A
 
 Sidebar 246px wide on the ground, stage panel fills the rest. Window 1180×760, minimum 1020×680. Spacing rhythm is 4px-based (`xs 4, sm 8, md 12, lg 16, xl 20, 2xl 24`). Cards use 12–14px padding, the stage 22 top / 24 sides / 28 bottom, the sidebar 8×8×12×10. Hero is 258px tall. Store rows are 126px tall; library rows 76px. Details screens are 300×188 in a horizontal scroller. Max content width in About is 620px.
 
-The stage opens with a 52px bar on the ground that carries nothing but the window controls: pages are named by the sidebar and by their own content, never by a heading above the panel. The controls are the family's: three 36×30 targets with 7px radii and 2px gaps, muted icons that lift to the text colour on hover, and close turning red, 8px in from the window edge and centred in the bar exactly as in Go Post and Go Mail.
+The stage opens with a 52px bar on the ground that carries nothing but the window controls: pages are named by the sidebar and by their own content, never by a heading above the panel. The controls are the family's: three 36×30 targets with 7px radii and 2px gaps, muted icons that lift to the text colour on hover, and close turning red, 8px in from the window edge and centred in the bar exactly as in Oxide Post and Oxide Mail.
 
 ## Elevation & Depth
 
@@ -241,7 +241,7 @@ Corner language is small and consistent: 7px for icon buttons, 8px for buttons a
 ### Do:
 
 - **Do** use real captures for every preview; nothing is a mockup.
-- **Do** name every action by its result ("Install Go Post", "Open Go Post").
+- **Do** name every action by its result ("Install Oxide Post", "Open Oxide Post").
 - **Do** write status in words, not only color.
 - **Do** keep the accent rare; it carries the primary action.
 - **Do** persist the theme choice locally.
