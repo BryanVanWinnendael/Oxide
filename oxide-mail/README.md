@@ -41,12 +41,8 @@ cargo run --release
 `cargo test` runs the tests of the store, cache, MIME parsing and building,
 IMAP, SMTP, signature, state and theme logic.
 
-To build the installer into `build\windows-amd64`, with
-[NSIS](https://nsis.sourceforge.io) installed (or the copy `mygo` downloads):
-
-```powershell
-.\installer\build-installer.ps1
-```
+The installer is built from `installer\oxide-mail.nsi` by the release workflow in
+`.github/workflows/release.yml`; see the repository's `RELEASING.md`.
 
 ## Where data lives
 

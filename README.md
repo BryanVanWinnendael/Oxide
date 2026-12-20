@@ -34,23 +34,17 @@ automatically when you change theme.
 
 ## Build everything
 
-Requires stable Rust and [NSIS](https://nsis.sourceforge.io) on Windows. From
-the repository root:
+Requires stable Rust on Windows. To build and start one app, run this from its
+folder:
 
 ```powershell
-.\build.ps1
+cargo run --release
 ```
 
-This clears each app's old `build\` folder, runs every app's
-`installer\build-installer.ps1` (a `cargo build --release` followed by NSIS),
-and leaves each executable and Windows installer in
-`<app>\build\windows-amd64\`. Build output is ignored by Git. To build one
-app, run this from its folder:
-
-```powershell
-cargo run --release                 # build and start it
-.\installer\build-installer.ps1     # build its installer
-```
+Executables and installers are built by GitHub Actions: pushing a
+`release/<version>` branch builds every app, packs each one with its NSIS
+script in `installer\`, and publishes the release. See
+[RELEASING.md](RELEASING.md).
 
 ## Where things live
 

@@ -73,8 +73,30 @@ jobs:
             if ($code -ne 0) { throw "tests failed in $($app.Name)" }
           }
 
-      - name: Build
-        run: ./build.ps1
+      - name: Build executables and installers
+        run: |
+          $makensis = @(
+            (Get-Command makensis -ErrorAction SilentlyContinue).Source,
+            "${env:ProgramFiles(x86)}\NSIS\makensis.exe",
+            "$env:ProgramFiles\NSIS\makensis.exe"
+          ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+          if (-not $makensis) { throw "makensis not found" }
+
+          foreach ($app in Get-ChildItem -Directory -Filter "oxide-*") {
+            Write-Host "== $($app.Name)"
+            Push-Location $app.FullName
+            try {
+              $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+              cargo build --release --locked
+              if ($LASTEXITCODE -ne 0) { throw "cargo build failed in $($app.Name)" }
+              # The NSIS script packs target\release\<app>.exe and writes
+              # build\windows-amd64\<app>-setup-<version>-amd64.exe.
+              New-Item -ItemType Directory -Force build\windows-amd64 | Out-Null
+              & $makensis -V2 "-DVERSION=$version" (Resolve-Path "installer\$($app.Name).nsi")
+              if ($LASTEXITCODE -ne 0) { throw "makensis failed in $($app.Name)" }
+            }
+            finally { Pop-Location }
+          }
 
       - name: Check catalog against the built setups
         run: |

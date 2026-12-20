@@ -1,5 +1,5 @@
 ; The Oxide Hub installer: a per-user NSIS setup that registers under its
-; own uninstall key. Build it with build-installer.ps1.
+; own uninstall key. Built by .github/workflows/release.yml.
 
 !ifndef VERSION
   !define VERSION "1.0.0"

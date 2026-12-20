@@ -42,14 +42,14 @@ Pictures are **not** release assets. Commit them to the repository and keep the 
 Every release that should be "latest" must contain the full set of installers, because Oxide Hub resolves setup names against that one release:
 
 - `catalog.json` — copy of the file at the root of this repository.
-- One Windows setup per app, named exactly as the `setup` URL in the catalog, for example `oxide-post-setup-1.0.0-amd64.exe`. `build.ps1` leaves it in `oxide-post\build\windows-amd64\`.
+- One Windows setup per app, named exactly as the `setup` URL in the catalog, for example `oxide-post-setup-1.0.0-amd64.exe`. The release workflow builds and attaches it.
 - `oxide-hub-setup-1.0.0-amd64.exe` if you want people to be able to install or reinstall the hub from the same release.
 
 Build outputs stay out of Git. They are uploaded here, not committed.
 
 ## Publish an update or a new app
 
-1. Build all apps by running `.\build.ps1` from the repository root. It clears each old `build` folder, runs each app's `installer\build-installer.ps1` (`cargo build --release`, then NSIS), and leaves the setups in `<app>\build\windows-amd64\`. Pictures stay in `resources/` and are never bundled into a setup.
+1. Bump the app's `version` in its `Cargo.toml` if it changed.
 2. Put the app's pictures in `<app>/resources/` using the naming convention above.
 3. Update `catalog.json`:
    - bump the app's `version` (it must match `version` in the app's `Cargo.toml`, which names the setup);
@@ -65,13 +65,11 @@ Build outputs stay out of Git. They are uploaded here, not committed.
    git push -u origin release/1.2.0
    ```
 
-   The **Release** workflow (`.github/workflows/release.yml`) then runs on a Windows runner: it runs `cargo test` in every app (one Oxide Hub test checks that `catalog.json` is publishable), runs `build.ps1`, checks that every `setup` in `catalog.json` was actually built, then creates the tag `v1.2.0` on that commit and publishes a normal (non-draft, latest) release `Oxide v1.2.0` with `catalog.json` and every `oxide-*-setup-*.exe` attached. GitHub's `latest` release is what Oxide Hub reads. If any step fails, nothing is published; push a fix to the same branch and it runs again. Pushing to the branch after a successful run replaces that release and moves its tag to the new commit.
+   The **Release** workflow (`.github/workflows/release.yml`) then runs on a Windows runner: it runs `cargo test` in every app (one Oxide Hub test checks that `catalog.json` is publishable), builds every app with `cargo build --release` and packs it with its `installer\<app>.nsi` (NSIS), checks that every `setup` in `catalog.json` was actually built, then creates the tag `v1.2.0` on that commit and publishes a normal (non-draft, latest) release `Oxide v1.2.0` with `catalog.json` and every `oxide-*-setup-*.exe` attached. GitHub's `latest` release is what Oxide Hub reads. If any step fails, nothing is published; push a fix to the same branch and it runs again. Pushing to the branch after a successful run replaces that release and moves its tag to the new commit.
 
 To try a build without publishing, run the workflow by hand (Actions → Release → Run workflow); the setups are then attached to the run as the `oxide-setups` artifact.
 
 The tag is the suite's release number; each app keeps its own version in its `Cargo.toml` and in `catalog.json`. A release can ship one updated app next to unchanged ones, because every release always carries the full set of setups.
-
-To release by hand instead, run `.\build.ps1` and upload `catalog.json` and all setups to a new GitHub release yourself.
 
 Oxide Hub checks the catalog on launch. `Ctrl+R` in the hub forces another check. If GitHub cannot be reached, the hub keeps working with the built-in list and shows a Retry button; nothing is invented or downloaded in the background.
 
@@ -86,7 +84,7 @@ To ship a hub update, bump these together:
 3. `catalog.json` — the `hub.version` and `hub.setup` URL.
 4. `README.md` — the download link points at the hub setup's asset name.
 
-Then build, and upload the new `oxide-hub-setup-<version>-amd64.exe` and the catalog to a release, as above. A mismatch between these values makes the update either invisible or offered forever.
+Then push a `release/<version>` branch as above; the workflow builds and attaches the new `oxide-hub-setup-<version>-amd64.exe` with the catalog. A mismatch between these values makes the update either invisible or offered forever.
 
 ## Moving from Go Things
 

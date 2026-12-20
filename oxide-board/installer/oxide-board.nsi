@@ -1,5 +1,5 @@
 ; The Oxide Board installer: a per-user NSIS setup that Oxide Hub finds under
-; its uninstall key. Build it with build-installer.ps1.
+; its uninstall key. Built by .github/workflows/release.yml.
 
 !ifndef VERSION
   !define VERSION "1.0.0"
