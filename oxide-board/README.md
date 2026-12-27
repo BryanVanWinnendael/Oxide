@@ -67,6 +67,8 @@ access to the contents of the repository.
 - Workspaces, boards and custom themes are kept in `oxideboard.json`, in the
   backup format. Each save is a commit. Which board is open, the accent and
   other device settings stay local.
+- Oxide Post can use the same repository and the same token: each app only touches
+  its own file.
 - Changes are sent a few seconds after you stop editing, and changes from other
   devices are fetched every five minutes. This can be turned off.
 - When the boards changed both here and on GitHub, nothing is overwritten until

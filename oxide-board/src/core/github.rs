@@ -10,6 +10,7 @@ use std::time::Duration;
 
 /// The file the boards are kept in. It has the backup format, so it can also
 /// be restored by hand from Settings > Data.
+/// Oxide Post uses `oxidepost.json`, so both can share one repository.
 pub const REMOTE_FILE: &str = "oxideboard.json";
 pub const DEFAULT_REPO: &str = "oxide-board-data";
 /// GitHub's page for a new token, with what sync needs already filled in.
@@ -509,6 +510,43 @@ mod tests {
         assert!(seen[1].contains("application/vnd.github.raw+json") && !seen[1].contains("vnd.github+json"));
         assert!(seen[3].starts_with("PUT /repos/me/boards/contents/oxideboard.json "));
         assert!(seen[3].contains(r#""sha":"aa""#) && seen[3].contains(r#""content":"aGk=""#));
+    }
+
+    /// Oxide Post may save in the same repository at the same moment. GitHub then
+    /// refuses this save, although this app's own file did not change.
+    #[test]
+    fn shares_a_repository_with_another_app() {
+        use crate::core::sync::{Outcome, sync};
+        let saved = r#"{"content":{"sha":"bb"}}"#;
+        let (url, h) = serve(vec![
+            // The first save here; the other app's file is already there.
+            ("404 Not Found", "{}"),
+            ("200 OK", PRIVATE),
+            ("200 OK", PRIVATE),
+            ("409 Conflict", "{}"),
+            ("404 Not Found", "{}"),
+            ("200 OK", PRIVATE),
+            ("200 OK", PRIVATE),
+            ("201 Created", saved),
+            // A later save.
+            ("200 OK", r#"{"sha":"bb"}"#),
+            ("200 OK", PRIVATE),
+            ("409 Conflict", "{}"),
+            ("200 OK", r#"{"sha":"bb"}"#),
+            ("200 OK", PRIVATE),
+            ("200 OK", r#"{"content":{"sha":"cc"}}"#),
+        ]);
+        let repo = Client::with_api("t", &url).unwrap().repo("me/shared", false);
+        let mut d = crate::core::default_data();
+        let Ok(Outcome::Same(base)) = sync(&repo, None, &d) else { panic!() };
+        assert_eq!(base.sha, "bb");
+        d.workspaces[0].name = "Changed".into();
+        let Ok(Outcome::Same(base)) = sync(&repo, Some(&base), &d) else { panic!() };
+        assert_eq!(base.sha, "cc");
+        // Only this app's file is ever read or written.
+        for r in h.join().unwrap().iter().filter(|r| r.contains("/contents/")) {
+            assert!(r.lines().next().unwrap().contains("/contents/oxideboard.json "), "{r}");
+        }
     }
 
     #[test]

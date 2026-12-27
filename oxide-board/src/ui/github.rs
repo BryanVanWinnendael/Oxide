@@ -456,7 +456,7 @@ impl MainView {
             .gap(px(12.))
             .child(self.settings_section(
                 "Choose a repository",
-                &format!("Signed in as {}. Your boards are saved in it as one file, oxideboard.json; its other files are left alone.", session.login),
+                &format!("Signed in as {}. Your boards are saved in it as one file, oxideboard.json; its other files are left alone, so Oxide Post can use the same repository.", session.login),
             ))
             .child(self.github_field(&f.filter, cx))
             .child(list)
