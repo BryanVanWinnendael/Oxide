@@ -13,10 +13,8 @@
 # - Tests are not run here; run `cargo test` in an app folder before
 #   releasing.
 # - Speed: all apps build into one shared target folder, so GPUI and the other
-#   shared crates compile once, and that folder is cached. GitHub only lets a
-#   branch read its own caches and those of `main`, so a push to `main` that
-#   changes a Cargo.lock (or this file) builds everything once to refresh the
-#   cache that new release branches start from. Nothing is published then.
+#   shared crates compile once, and that folder is cached for the next push to
+#   the same release branch. Pushing to `main` builds nothing.
 # - Run it by hand (Actions > Release > Run workflow) to try a build without
 #   publishing: pick "changed" or "all"; the setups are attached to the run as
 #   the `oxide-setups` artifact.
@@ -25,7 +23,7 @@ name: Release
 
 on:
   push:
-    branches: ["release/*", "main"]
+    branches: ["release/*"]
   workflow_dispatch:
     inputs:
       build:
@@ -57,8 +55,6 @@ jobs:
       CARGO_INCREMENTAL: "0"
     steps:
       - uses: actions/checkout@v5
-        with:
-          fetch-depth: 2
 
       - name: Decide what this run does
         id: mode
@@ -69,16 +65,6 @@ jobs:
           $ref = "$env:GITHUB_REF_NAME"
           if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
             $mode = $env:INPUT
-          } elseif ($ref -eq 'main') {
-            # Only refresh the cache when dependencies or this workflow changed.
-            $changed = git diff --name-only HEAD~1 HEAD 2>$null
-            $global:LASTEXITCODE = 0
-            if (-not ($changed -match '^oxide-[^/]+/Cargo\.lock$|^\.github/workflows/release\.yml$')) {
-              Write-Host "Nothing to warm: no Cargo.lock or workflow change."
-              "skip=true" >> $env:GITHUB_OUTPUT
-              exit 0
-            }
-            $mode = 'all'
           } else {
             $version = $ref.Substring("release/".Length)
             if ($version -notmatch '^\d+\.\d+\.\d+$') {
@@ -92,7 +78,6 @@ jobs:
 
       - name: Reuse unchanged setups, plan the rest
         id: plan
-        if: steps.mode.outputs.skip != 'true'
         env:
           MODE: ${{ steps.mode.outputs.build }}
         run: |
@@ -181,7 +166,6 @@ jobs:
           }
 
       - name: Check catalog against the setups
-        if: steps.mode.outputs.skip != 'true'
         run: |
           $catalog = Get-Content catalog.json -Raw | ConvertFrom-Json
           if ($catalog.schemaVersion -ne 1) { throw "catalog.json: schemaVersion must be 1" }
