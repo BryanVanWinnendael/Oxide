@@ -351,7 +351,7 @@ impl MainView {
         let col = &b.columns[idx];
         let (name, n) = (col.name.clone(), col.cards.len());
         let id = col.id.clone();
-        let (i1, i2, i3, i6) = (id.clone(), id.clone(), id.clone(), id.clone());
+        let (i1, i2, i3, i4, i6) = (id.clone(), id.clone(), id.clone(), id.clone(), id.clone());
         let mut items = vec![
             action("Add card", "plus", move |this, _, _| {
                 this.s.composer = i1.clone();
@@ -359,6 +359,7 @@ impl MainView {
             }),
             action("Rename lane", "edit", move |this, _, _| this.s.open_rename_lane(&i2)),
             action("Card limit…", "filter", move |this, _, _| this.s.open_lane_limit(&i3)),
+            action("Card rules…", "zap", move |this, _, _| this.s.open_lane_rules(&i4)),
         ];
         if idx > 0 {
             let (id, before) = (id.clone(), b.columns[idx - 1].id.clone());

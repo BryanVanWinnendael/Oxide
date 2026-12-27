@@ -75,11 +75,15 @@ impl SettingsView {
         super::winstate::track("settings", window, cx);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
-        let subs = vec![cx.observe(&main, |_, _, cx| cx.notify())];
+        let (fields, mut subs) = super::github::Fields::new(&main, window, cx);
+        main.update(cx, |this, _| this.github_fields = Some(fields));
+        subs.push(cx.observe(&main, |_, _, cx| cx.notify()));
         let m = main.clone();
         window.on_window_should_close(cx, move |_, cx| {
             m.update(cx, |this, cx| {
                 this.settings = None;
+                this.github_fields = None;
+                this.s.cancel_connect();
                 this.menu = None;
                 this.material_open = false;
                 this.settings_resizing = false;
@@ -137,6 +141,7 @@ impl MainView {
     pub fn settings_title(&self) -> &'static str {
         match self.settings_tab.as_str() {
             "data" => "Data",
+            "github" => "GitHub",
             "about" => "About",
             _ => "Appearance",
         }
@@ -207,6 +212,7 @@ impl MainView {
             )
             .child(self.rail_item("appearance", "Appearance", "palette", cx))
             .child(self.rail_item("data", "Data", "file", cx))
+            .child(self.rail_item("github", "GitHub", "github", cx))
             .child(self.rail_item("about", "About", "info", cx))
             .child(div().flex_1())
             .child(label(version_label(), 9., 400., p.muted).px(px(6.)))
@@ -232,6 +238,7 @@ impl MainView {
         let tab = self.settings_tab.clone();
         let page = match tab.as_str() {
             "data" => self.settings_data(cx).into_any_element(),
+            "github" => self.settings_github(cx).into_any_element(),
             "about" => self.settings_about(cx).into_any_element(),
             _ => self.settings_appearance(cx).into_any_element(),
         };
@@ -334,7 +341,7 @@ impl MainView {
 
     fn rail_item(&self, tab: &'static str, text: &'static str, ic: &'static str, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let p = &self.pal;
-        let on = self.settings_tab == tab || (tab == "appearance" && !matches!(self.settings_tab.as_str(), "data" | "about"));
+        let on = self.settings_tab == tab || (tab == "appearance" && !matches!(self.settings_tab.as_str(), "data" | "github" | "about"));
         let hover = p.hover;
         button_base(eid("settings-tab", tab))
             .w_full()
@@ -354,7 +361,7 @@ impl MainView {
             }))
     }
 
-    fn settings_section(&self, title: &str, subtitle: &str) -> Div {
+    pub(super) fn settings_section(&self, title: &str, subtitle: &str) -> Div {
         let p = &self.pal;
         div()
             .flex()
@@ -365,7 +372,7 @@ impl MainView {
             .when(!subtitle.is_empty(), |d| d.child(para(subtitle.to_string(), 10.5, p.muted)))
     }
 
-    fn note_row(&self, ic: &str, text: String, py: f32, px_: f32) -> Div {
+    pub(super) fn note_row(&self, ic: &str, text: String, py: f32, px_: f32) -> Div {
         let p = &self.pal;
         div()
             .w_full()
@@ -380,7 +387,7 @@ impl MainView {
             .border_1()
             .border_color(hx(p.border))
             .child(icon(ic, 14., p.muted).flex_none())
-            .child(para(text, 10.5, p.muted).flex_1())
+            .child(para(text, 10.5, p.muted).flex_1().min_w_0())
     }
 
     fn settings_appearance(&self, cx: &mut Context<Self>) -> Div {
@@ -886,12 +893,12 @@ impl MainView {
                             .flex_col()
                             .gap(px(1.))
                             .child(label(version_label(), 12.5, 650., p.text))
-                            .child(label("Workspaces, boards and cards, stored on this device.", 10., 400., p.muted)),
+                            .child(label("Workspaces, boards and cards, in one app.", 10., 400., p.muted)),
                     ),
             )
             .child(self.settings_section(
                 "Local storage",
-                "Oxide Board keeps its state on this device only. There is no sync service.",
+                "Everything is stored on this device. Connect GitHub to also keep a copy in your own private repository.",
             ))
             .child(
                 div()
@@ -917,9 +924,14 @@ impl MainView {
             .child(
                 div().flex().flex_row().gap(px(8.)).child(plain_button("reset-data", p, "Reset app data", "refresh").on_click(
                     cx.listener(|this, _, _, cx| {
+                        let linked = this.s.github.link.is_some();
                         this.s.open_confirm(
                             "Reset everything?",
-                            "Workspaces, boards, cards and settings will be replaced with the starter data. This cannot be undone.",
+                            if linked {
+                                "Workspaces, boards, cards and settings will be replaced with the starter data, also on GitHub at the next sync. Earlier versions stay in the repository's history."
+                            } else {
+                                "Workspaces, boards, cards and settings will be replaced with the starter data. This cannot be undone."
+                            },
                             |s| {
                                 s.data = core::default_data();
                                 s.page = Page::Board;

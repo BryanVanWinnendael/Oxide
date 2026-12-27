@@ -177,6 +177,10 @@ pub fn normalize(d: &mut Data) {
                 if col.limit < 0 {
                     col.limit = 0;
                 }
+                if !valid_label(&col.rules.label) {
+                    col.rules.label.clear();
+                }
+                col.rules.due_days = col.rules.due_days.map(|n| n.clamp(0, MAX_DUE_DAYS));
                 for c in &mut col.cards {
                     if !valid_label(&c.label) {
                         c.label.clear();
@@ -229,7 +233,7 @@ mod tests {
 
     #[test]
     fn reads_go_nulls_and_repairs() {
-        let json = r#"{"version":0,"workspaces":[{"id":"w","name":"W","boards":[{"id":"b","name":"B","color":"neon","columns":[{"id":"c","name":"C","limit":-2,"cards":null}]}],"activeBoard":"gone","theme":"nope"}],"activeWorkspace":"x","settings":{"theme":"","accent":"","compact":false,"fontSize":0,"acrylic":false}}"#;
+        let json = r#"{"version":0,"workspaces":[{"id":"w","name":"W","boards":[{"id":"b","name":"B","color":"neon","columns":[{"id":"c","name":"C","limit":-2,"rules":{"label":"neon","tags":null,"dueDays":-4},"cards":null},{"id":"c2","name":"D","rules":null,"cards":[]}]}],"activeBoard":"gone","theme":"nope"}],"activeWorkspace":"x","settings":{"theme":"","accent":"","compact":false,"fontSize":0,"acrylic":false}}"#;
         let mut d: Data = serde_json::from_str(json).unwrap();
         normalize(&mut d);
         let ws = &d.workspaces[0];
@@ -237,6 +241,8 @@ mod tests {
         assert_eq!(ws.active_board, "b");
         assert_eq!(ws.boards[0].color, "");
         assert_eq!(ws.boards[0].columns[0].limit, 0);
+        assert_eq!(ws.boards[0].columns[0].rules, Rules { due_days: Some(0), ..Default::default() });
+        assert!(ws.boards[0].columns[1].rules.is_empty());
         assert_eq!(d.active_workspace, "w");
         assert_eq!(d.settings.font_size, 14.0);
         assert_eq!(d.settings.accent, "coral");

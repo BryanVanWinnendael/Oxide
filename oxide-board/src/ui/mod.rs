@@ -3,6 +3,7 @@
 
 mod board;
 mod gfx;
+mod github;
 pub mod kit;
 mod menu;
 mod modals;
@@ -31,8 +32,13 @@ pub const SIDEBAR_MIN_WIDTH: f32 = 190.0;
 
 actions!(
     oxide_board,
-    [Dismiss, CommandPalette, NewCard, NewBoard, NewWorkspace, FocusFilter, OpenSettings, ToggleSidebar, ShowBoard, ShowWorkspaces]
+    [Dismiss, CommandPalette, NewCard, NewBoard, NewWorkspace, FocusFilter, OpenSettings, ToggleSidebar, ShowBoard, ShowWorkspaces, NextWorkspace, PreviousWorkspace]
 );
+
+/// Opens the workspace at this place in the list, counted from 0.
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = oxide_board, no_json)]
+pub struct OpenWorkspace(pub usize);
 
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
@@ -45,9 +51,29 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-t", OpenSettings, None),
         KeyBinding::new("ctrl-,", OpenSettings, None),
         KeyBinding::new("ctrl-s", ToggleSidebar, None),
-        KeyBinding::new("ctrl-1", ShowBoard, None),
-        KeyBinding::new("ctrl-2", ShowWorkspaces, None),
+        KeyBinding::new("ctrl-tab", NextWorkspace, None),
+        KeyBinding::new("ctrl-shift-tab", PreviousWorkspace, None),
     ]);
+    bind_number_keys(cx);
+    let mut bound = vec![cx.keyboard_layout().id().to_string()];
+    cx.on_keyboard_layout_change(move |cx| {
+        let id = cx.keyboard_layout().id().to_string();
+        if !bound.contains(&id) {
+            bound.push(id);
+            bind_number_keys(cx);
+        }
+    })
+    .detach();
+}
+
+/// Binds the number row by position: on a layout like AZERTY those keys type
+/// other characters, and a binding for "1" would never match.
+fn bind_number_keys(cx: &mut App) {
+    let mut keys: Vec<(String, Box<dyn Action>)> =
+        vec![("ctrl-1".into(), Box::new(ShowBoard)), ("ctrl-2".into(), Box::new(ShowWorkspaces))];
+    keys.extend((0..9).map(|i| (format!("alt-{}", i + 1), Box::new(OpenWorkspace(i)) as Box<dyn Action>)));
+    let bindings: Vec<_> = keys.into_iter().filter_map(|(k, action)| KeyBinding::load(&k, action, None, true, None, cx).ok()).collect();
+    cx.bind_keys(bindings);
 }
 
 /// The values a drag carries. A lane takes cards, the lane strip takes
@@ -77,6 +103,7 @@ pub struct Inputs {
     pub card_desc: Entity<TextareaState>,
     pub due: Entity<InputState>,
     pub check: Entity<InputState>,
+    pub tag: Entity<InputState>,
     pub search: Entity<InputState>,
 }
 
@@ -110,6 +137,8 @@ pub struct MainView {
     side_expanded: f32,
     resizing: bool,
     ws_seq: usize,
+    /// The open workspace and the one before it, so the dots can move between them.
+    ws_dots: (String, String),
 
     // Command palette.
     pub theme_mode: bool,
@@ -118,6 +147,7 @@ pub struct MainView {
 
     pub settings: Option<AnyWindowHandle>,
     pub settings_tab: String,
+    pub github_fields: Option<github::Fields>,
     pub settings_w: f32,
     pub settings_resizing: bool,
     pub material_open: bool,
@@ -144,6 +174,7 @@ impl MainView {
             card_desc: cx.new(|cx| TextareaState::new(window, cx).auto_grow(3, 10).placeholder("Add more detail")),
             due: new_input(window, cx, "YYYY-MM-DD"),
             check: new_input(window, cx, "Add an item"),
+            tag: new_input(window, cx, "Add a tag"),
             search: new_input(window, cx, "Type a command…"),
         };
         let mut subs = vec![];
@@ -185,11 +216,18 @@ impl MainView {
             &inp.due,
             |t, v| {
                 t.s.input2 = v;
-                let _ = t.s.apply_due_draft();
+                match t.s.modal {
+                    Modal::LaneRules => t.s.apply_due_days_draft(),
+                    Modal::Card => {
+                        let _ = t.s.apply_due_draft();
+                    }
+                    _ => {}
+                }
             },
             None,
         );
         sync(&inp.check, |t, v| t.s.check_draft = v, Some(Self::submit_check));
+        sync(&inp.tag, |t, v| t.s.tag_draft = v, Some(Self::submit_tag));
         sync(&inp.search, |t, v| t.s.search = v, Some(Self::run_first_command));
         subs.push(cx.subscribe_in(&inp.card_desc, window, |this, st, ev: &InputEvent, _, cx| {
             if let InputEvent::Change = ev {
@@ -203,6 +241,8 @@ impl MainView {
             }
         }));
         subs.push(cx.observe_window_appearance(window, |_, _, cx| cx.notify()));
+
+        Self::start_sync_timer(cx);
 
         let side_w = s.sidebar_w;
         let pal = s.palette();
@@ -230,11 +270,13 @@ impl MainView {
             side_expanded: side_w,
             resizing: false,
             ws_seq: 0,
+            ws_dots: Default::default(),
             theme_mode: false,
             preview_base: String::new(),
             preview_last: String::new(),
             settings: None,
             settings_tab: String::new(),
+            github_fields: None,
             settings_w: settings::SETTINGS_RAIL_DEFAULT_WIDTH,
             settings_resizing: false,
             material_open: false,
@@ -352,8 +394,11 @@ impl MainView {
                     Modal::Card => {
                         this.inp.card_title.update(cx, |st, cx| st.set_value(title, window, cx));
                         this.inp.card_desc.update(cx, |st, cx| st.set_value(desc, window, cx));
-                        this.inp.due.update(cx, |st, cx| st.set_value(due, window, cx));
-                        this.inp.check.update(cx, |st, cx| st.set_value("", window, cx));
+                        this.reset_detail_inputs("YYYY-MM-DD", due, window, cx);
+                        this.focus_root(window, cx);
+                    }
+                    Modal::LaneRules => {
+                        this.reset_detail_inputs("Days", due, window, cx);
                         this.focus_root(window, cx);
                     }
                     Modal::Palette => {
@@ -431,13 +476,48 @@ impl MainView {
         self.inp.lane_draft.update(cx, |st, cx| st.set_value("", window, cx));
     }
 
+    /// Prepares the fields the card and the lane rules dialogs share.
+    fn reset_detail_inputs(&self, due_hint: &'static str, due: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.inp.due.update(cx, |st, cx| {
+            st.set_placeholder(due_hint, window, cx);
+            st.set_value(due, window, cx);
+        });
+        for input in [&self.inp.check, &self.inp.tag] {
+            input.update(cx, |st, cx| st.set_value("", window, cx));
+        }
+    }
+
     fn submit_check(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let id = self.s.modal_target.clone();
-        let draft = self.s.check_draft.clone();
-        if self.s.add_check(&id, &draft) {
+        let draft = self.s.check_draft.trim().to_string();
+        let added = if self.s.modal == Modal::LaneRules {
+            if !draft.is_empty() {
+                self.s.edit_rules(|r| r.checklist.push(draft.clone()));
+            }
+            !draft.is_empty()
+        } else {
+            self.s.add_check(&id, &draft)
+        };
+        if added {
             self.s.check_draft.clear();
             self.inp.check.update(cx, |st, cx| st.set_value("", window, cx));
         }
+    }
+
+    fn submit_tag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let draft = self.s.tag_draft.clone();
+        if self.s.add_tag(&draft) {
+            self.s.tag_draft.clear();
+            self.inp.tag.update(cx, |st, cx| st.set_value("", window, cx));
+        }
+    }
+
+    /// The Done button of a dialog with details: a tag or item that was typed
+    /// but not added yet still counts.
+    fn finish_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.submit_tag(window, cx);
+        self.submit_check(window, cx);
+        self.close_modal();
     }
 
     // Actions shared by shortcuts, buttons and menus.
@@ -488,6 +568,22 @@ impl MainView {
         self.s.close_popovers();
         self.menu = None;
         self.s.page = page;
+    }
+
+    /// Switches workspace from the keyboard. An open dialog keeps the keys, so
+    /// a shortcut never throws away what is being typed there.
+    fn switch_from_keys(&mut self, id: Option<String>, cx: &mut Context<Self>) {
+        let Some(id) = id else { return };
+        if self.s.modal != Modal::None {
+            return;
+        }
+        self.menu = None;
+        if self.s.data.active_workspace == id {
+            self.set_page(Page::Board);
+        } else {
+            self.s.switch_workspace(&id);
+        }
+        cx.notify();
     }
 
     pub fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -701,6 +797,7 @@ impl MainView {
                     .flex_col()
                     .gap(px(6.))
                     .flex_none()
+                    .children(self.sync_row(cx))
                     .child(
                         div()
                             .id("command")
@@ -743,7 +840,8 @@ impl MainView {
                                 this.open_settings(window, cx);
                                 cx.notify();
                             })),
-                    ),
+                    )
+                    .child(self.workspace_dots(cx)),
             );
         let accent = p.accent;
         div()
@@ -776,6 +874,79 @@ impl MainView {
                         }),
                     ),
             )
+    }
+
+    /// The bottom of the sidebar: a dot for each workspace, stretched into a
+    /// pill for the open one.
+    fn workspace_dots(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        const DOT: f32 = 7.;
+        const PILL: f32 = 20.;
+        let p = &self.pal;
+        let (open, before) = &self.ws_dots;
+        let mut dots = vec![];
+        for (i, ws) in self.s.data.workspaces.iter().enumerate() {
+            let tip = if i < 9 { format!("{}  Alt+{}", ws.name, i + 1) } else { ws.name.clone() };
+            let active = ws.id == *open;
+            let id = ws.id.clone();
+            let group = SharedString::from(format!("ws-dot:{}", ws.id));
+            let (color, hover) = if active { (p.accent, p.accent) } else { (p.muted.alpha(0.7), p.text) };
+            let to = if active { PILL } else { DOT };
+            let mark = div().w(px(to)).h(px(DOT)).rounded(px(99.)).bg(hx(color)).group_hover(group.clone(), move |s| s.bg(hx(hover)));
+            // Only the two dots that trade places move.
+            let mark = if !before.is_empty() && (active || ws.id == *before) {
+                let from = if active { DOT } else { PILL };
+                mark.with_animation(
+                    ElementId::Name(format!("ws-dot-mark:{}:{before}:{open}", ws.id).into()),
+                    Animation::new(Duration::from_millis(200)).with_easing(ease_out),
+                    move |el, t| el.w(px(from + (to - from) * t)),
+                )
+                .into_any_element()
+            } else {
+                mark.into_any_element()
+            };
+            dots.push(
+                button_base(eid("ws-dot", &ws.id))
+                    .group(group)
+                    .h(px(24.))
+                    .px(px(6.))
+                    .tooltip(tooltip(p, tip))
+                    .child(mark)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.s.data.active_workspace == id {
+                            this.set_page(Page::Board);
+                        } else {
+                            this.menu = None;
+                            this.s.switch_workspace(&id);
+                        }
+                        cx.notify();
+                    })),
+            );
+        }
+        div()
+            .w_full()
+            .flex()
+            .flex_row()
+            .items_center()
+            // As wide as the button on the other side, so the dots sit centered.
+            .child(div().w(px(24.)).flex_none())
+            .child(
+                div()
+                    .id("ws-dots")
+                    .flex_1()
+                    .min_w_0()
+                    .max_h(px(72.))
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_row()
+                    .flex_wrap()
+                    .justify_center()
+                    .children(dots),
+            )
+            .child(icon_button("ws-dot-new", p, "plus", "New workspace", 24.).on_click(cx.listener(|this, _, _, cx| {
+                this.menu = None;
+                this.s.open_new_workspace();
+                cx.notify();
+            })))
     }
 
     fn workspace_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -1043,6 +1214,10 @@ impl Render for MainView {
         }
         let p = self.pal.clone();
         let side_w = self.side_width(window);
+        if self.ws_dots.0 != self.s.data.active_workspace {
+            let before = std::mem::replace(&mut self.ws_dots.0, self.s.data.active_workspace.clone());
+            self.ws_dots.1 = before;
+        }
         let title = self.title_bar(window, cx);
         let stage = self.stage(window, cx);
         let sidebar = (side_w > 1.0).then(|| self.sidebar(side_w, cx));
@@ -1114,6 +1289,18 @@ impl Render for MainView {
             .on_action(cx.listener(|this, _: &ShowWorkspaces, _, cx| {
                 this.set_page(Page::Workspaces);
                 cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &NextWorkspace, _, cx| {
+                let id = this.s.workspace_beside(true);
+                this.switch_from_keys(id, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PreviousWorkspace, _, cx| {
+                let id = this.s.workspace_beside(false);
+                this.switch_from_keys(id, cx);
+            }))
+            .on_action(cx.listener(|this, open: &OpenWorkspace, _, cx| {
+                let id = this.s.data.workspaces.get(open.0).map(|w| w.id.clone());
+                this.switch_from_keys(id, cx);
             }))
             .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, window, cx| {
                 if this.resizing {

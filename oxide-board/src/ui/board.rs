@@ -11,7 +11,7 @@ use gpui_component::scroll::ScrollableElement;
 use super::kit::*;
 use super::menu::field_menu;
 use super::{BoardDrag, CardDrag, Ghost, LaneDrag, MainView};
-use crate::core::{Board, Card, Column, LABEL_COLORS};
+use crate::core::{Board, Card, Column, LABEL_COLORS, Rules};
 use crate::state::{Page, plural, short_date};
 use crate::theme::{Palette, label_color, label_name};
 
@@ -26,6 +26,9 @@ pub fn card_face(card: &Card, p: &Palette, today: jiff::civil::Date) -> Div {
         col = col.child(div().w(px(34.)).h(px(5.)).rounded(px(3.)).bg(hx(label_color(&card.label))));
     }
     col = col.child(div().w_full().text_size(px(12.3)).font_weight(w(560.)).child(card.title.clone()));
+    if !card.tags.is_empty() {
+        col = col.child(div().w_full().flex().flex_row().flex_wrap().gap(px(4.)).children(card.tags.iter().map(|t| tag_chip(t, p, p.field))));
+    }
     if !card.due.is_empty() || total > 0 || !card.description.is_empty() {
         let chip = |ic: &str, text: String, tone, bg| {
             div()
@@ -67,6 +70,28 @@ pub fn card_face(card: &Card, p: &Palette, today: jiff::civil::Date) -> Div {
         .border_1()
         .border_color(hx(p.border))
         .child(col)
+}
+
+/// What a lane's rules give a new card, in one line.
+fn rules_summary(r: &Rules) -> String {
+    let mut parts = vec![];
+    if !r.label.is_empty() {
+        parts.push(format!("{} label", label_name(&r.label).to_lowercase()));
+    }
+    match r.tags.len() {
+        0 => {}
+        1 | 2 => parts.push(r.tags.iter().map(|t| format!("#{t}")).collect::<Vec<_>>().join(" ")),
+        n => parts.push(format!("{n} tags")),
+    }
+    match r.due_days {
+        None => {}
+        Some(0) => parts.push("due the same day".into()),
+        Some(n) => parts.push(format!("due in {}", plural(n as usize, "day", "days"))),
+    }
+    if !r.checklist.is_empty() {
+        parts.push(plural(r.checklist.len(), "checklist item", "checklist items"));
+    }
+    format!("New cards get: {}", parts.join(", "))
 }
 
 fn lane_count_pill(col: &Column, p: &Palette) -> (String, crate::theme::Color, crate::theme::Color) {
@@ -394,6 +419,7 @@ impl MainView {
         let _ = b;
         let (id1, id2, id3, id4) = (col.id.clone(), col.id.clone(), col.id.clone(), col.id.clone());
         let ghost_name = col.name.clone();
+        let hover = p.hover;
         let gp = p.clone();
         let dragging = self.dragging.clone();
         div()
@@ -418,6 +444,22 @@ impl MainView {
                 )),
             )
             .child(pill)
+            .when(!col.rules.is_empty(), |d| {
+                let id = col.id.clone();
+                d.child(
+                    button_base(eid("lane-rules", &col.id))
+                        .size(px(22.))
+                        .rounded(px(7.))
+                        .hover(move |s| s.bg(hx(hover)))
+                        .tooltip(tooltip(p, rules_summary(&col.rules)))
+                        .child(icon("zap", 12., p.accent))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.menu = None;
+                            this.s.open_lane_rules(&id);
+                            cx.notify();
+                        })),
+                )
+            })
             .child(div().flex_1())
             .child(icon_button(eid("lane-add", &col.id), p, "plus", &format!("Add card to {}", col.name), 26.).on_click(cx.listener(
                 move |this, _, _, cx| {

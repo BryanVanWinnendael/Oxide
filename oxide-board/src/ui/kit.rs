@@ -188,6 +188,20 @@ pub fn badge(text: &str, color: Color) -> Div {
     label(text.to_string(), 10., 650., color).py(px(3.)).px(px(7.)).rounded(px(99.)).bg(hx(color.alpha(0.12)))
 }
 
+/// A card's tag. Long ones are cut off.
+pub fn tag_chip(text: &str, p: &Palette, bg: Color) -> Div {
+    div()
+        .h(px(20.))
+        .max_w_full()
+        .px(px(7.))
+        .rounded(px(6.))
+        .bg(hx(bg))
+        .flex()
+        .flex_row()
+        .items_center()
+        .child(label_trunc(format!("#{text}"), 10., 600., p.muted))
+}
+
 pub fn first_letter(s: &str) -> String {
     s.trim().chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_else(|| "W".into())
 }

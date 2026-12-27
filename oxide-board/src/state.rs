@@ -20,6 +20,7 @@ pub enum Modal {
     RenameBoard,
     RenameLane,
     LaneLimit,
+    LaneRules,
     NewWorkspace,
     RenameWorkspace,
     Card,
@@ -51,6 +52,7 @@ pub struct State {
     pub adding_lane: bool,
     pub lane_draft: String,
     pub check_draft: String,
+    pub tag_draft: String,
     pub focus_card: String,
 
     // Modal state.
@@ -67,6 +69,7 @@ pub struct State {
     pub toasts: Vec<Toast>,
     /// The open theme editor's draft.
     pub editor: Option<crate::editor::Editor>,
+    pub github: crate::connection::Connection,
     last_json: String,
     /// The clock for due dates; tests pin it.
     pub today: fn() -> jiff::civil::Date,
@@ -90,6 +93,7 @@ pub fn short_date(due: &str, today: jiff::civil::Date) -> String {
 
 impl State {
     pub fn new(store: Store, data: Data) -> State {
+        let github = crate::connection::Connection::load(&store);
         State {
             store,
             data,
@@ -105,6 +109,7 @@ impl State {
             adding_lane: false,
             lane_draft: String::new(),
             check_draft: String::new(),
+            tag_draft: String::new(),
             focus_card: String::new(),
             modal: Modal::None,
             modal_title: String::new(),
@@ -117,6 +122,7 @@ impl State {
             search: String::new(),
             toasts: vec![],
             editor: None,
+            github,
             last_json: String::new(),
             today: core::today,
         }
@@ -286,6 +292,18 @@ impl State {
         self.save();
     }
 
+    /// The workspace after or before the open one, going round at the ends.
+    /// None when there is no other.
+    pub fn workspace_beside(&self, next: bool) -> Option<String> {
+        let all = &self.data.workspaces;
+        if all.len() < 2 {
+            return None;
+        }
+        let at = all.iter().position(|w| w.id == self.data.active_workspace)?;
+        let to = if next { at + 1 } else { at + all.len() - 1 } % all.len();
+        Some(all[to].id.clone())
+    }
+
     pub fn apply_workspace_appearance(&mut self) {
         let Some(w) = self.ws().cloned() else { return };
         self.data.settings.theme = w.theme;
@@ -453,6 +471,7 @@ impl State {
         let col = self.board_mut()?.column_mut(col_id)?;
         let mut card = Card::new(title);
         card.created_at = core::fmt_date(today);
+        col.rules.apply(&mut card, today);
         let id = card.id.clone();
         col.cards.push(card);
         self.save();
@@ -465,7 +484,7 @@ impl State {
             return;
         }
         let Some(b) = self.board_mut() else { return };
-        b.columns.push(Column { id: core::new_id("col"), name: name.into(), limit: 0, cards: vec![] });
+        b.columns.push(Column { id: core::new_id("col"), name: name.into(), ..Default::default() });
         self.save();
     }
 
@@ -479,6 +498,63 @@ impl State {
     pub fn set_lane_limit(&mut self, id: &str, limit: i32) {
         if let Some(c) = self.board_mut().and_then(|b| b.column_mut(id)) {
             c.limit = limit.max(0);
+        }
+        self.save();
+    }
+
+    // Lane rules, edited in the dialog of the lane `modal_target`.
+
+    pub fn rules(&self) -> Option<&core::Rules> {
+        self.board()?.column(&self.modal_target).map(|c| &c.rules)
+    }
+
+    pub fn edit_rules(&mut self, f: impl FnOnce(&mut core::Rules)) {
+        let id = self.modal_target.clone();
+        if let Some(c) = self.board_mut().and_then(|b| b.column_mut(&id)) {
+            f(&mut c.rules);
+        }
+        self.save();
+    }
+
+    /// Reads the rules dialog's due field: a number of days, or none when it
+    /// is empty. Err for anything else.
+    pub fn due_days_draft(&self) -> Result<Option<i64>, ()> {
+        match self.input2.trim() {
+            "" => Ok(None),
+            t => t.parse().ok().filter(|n| (0..=core::MAX_DUE_DAYS).contains(n)).map(Some).ok_or(()),
+        }
+    }
+
+    /// Writes the due field into the rules when it is valid.
+    pub fn apply_due_days_draft(&mut self) {
+        if let Ok(days) = self.due_days_draft() {
+            if self.rules().is_some_and(|r| r.due_days != days) {
+                self.edit_rules(|r| r.due_days = days);
+            }
+        }
+    }
+
+    /// The tags the open dialog edits: a lane's rules, or a card.
+    fn dialog_tags(&mut self) -> Option<&mut Vec<String>> {
+        let id = self.modal_target.clone();
+        match self.modal {
+            Modal::LaneRules => self.board_mut()?.column_mut(&id).map(|c| &mut c.rules.tags),
+            Modal::Card => self.card_mut(&id).map(|c| &mut c.tags),
+            _ => None,
+        }
+    }
+
+    pub fn add_tag(&mut self, text: &str) -> bool {
+        let added = self.dialog_tags().is_some_and(|tags| core::add_tags(tags, text));
+        if added {
+            self.save();
+        }
+        added
+    }
+
+    pub fn remove_tag(&mut self, tag: &str) {
+        if let Some(tags) = self.dialog_tags() {
+            tags.retain(|t| t != tag);
         }
         self.save();
     }
@@ -602,6 +678,7 @@ impl State {
         self.modal_target = id.into();
         self.modal_error.clear();
         self.check_draft.clear();
+        self.tag_draft.clear();
         self.input2 = self.board().and_then(|b| b.find(id)).map(|(c, _)| c.due.clone()).unwrap_or_default();
     }
 
@@ -652,6 +729,17 @@ impl State {
         self.modal = Modal::LaneLimit;
         self.modal_target = id.into();
         self.input1 = if limit > 0 { limit.to_string() } else { String::new() };
+        self.modal_error.clear();
+    }
+
+    pub fn open_lane_rules(&mut self, id: &str) {
+        let Some(days) = self.board().and_then(|b| b.column(id)).map(|c| c.rules.due_days) else { return };
+        self.close_popovers();
+        self.modal = Modal::LaneRules;
+        self.modal_target = id.into();
+        self.input2 = days.map(|n| n.to_string()).unwrap_or_default();
+        self.check_draft.clear();
+        self.tag_draft.clear();
         self.modal_error.clear();
     }
 
@@ -794,6 +882,65 @@ pub mod tests {
     }
 
     #[test]
+    fn lane_rules_fill_new_cards_only() {
+        let mut s = test_state();
+        let before = s.board().unwrap().find("card_bike").unwrap().0.clone();
+        s.open_lane_rules("col_home_todo");
+        s.edit_rules(|r| {
+            r.label = "green".into();
+            r.checklist = vec!["Measure".into(), "Buy".into()];
+        });
+        assert!(s.add_tag("home, #garden"));
+        s.input2 = "20".into();
+        s.apply_due_days_draft();
+        for bad in ["soon", "-1", "1.5", "99999"] {
+            s.input2 = bad.into();
+            assert!(s.due_days_draft().is_err());
+            s.apply_due_days_draft();
+        }
+        assert_eq!(s.rules().unwrap().due_days, Some(20));
+
+        let id = s.add_card("col_home_todo", "Fix the doorbell").unwrap();
+        let c = s.board().unwrap().find(&id).unwrap().0.clone();
+        assert_eq!((c.label.as_str(), c.due.as_str()), ("green", "2027-01-01"));
+        assert_eq!(c.tags, ["home", "garden"]);
+        assert_eq!(c.checklist.iter().map(|x| (x.text.as_str(), x.done)).collect::<Vec<_>>(), [("Measure", false), ("Buy", false)]);
+        assert_ne!(c.checklist[0].id, c.checklist[1].id);
+
+        // Cards that were there stay as they are, also when moved in.
+        assert_eq!(s.board().unwrap().find("card_bike").unwrap().0, &before);
+        s.move_card("card_bike", "col_home_doing", "");
+        s.move_card("card_bike", "col_home_todo", "");
+        assert_eq!(s.board().unwrap().find("card_bike").unwrap().0, &before);
+        // Other lanes have no rules.
+        let other = s.add_card("col_home_doing", "Plain").unwrap();
+        let c = s.board().unwrap().find(&other).unwrap().0;
+        assert!(c.label.is_empty() && c.tags.is_empty() && c.due.is_empty() && c.checklist.is_empty());
+
+        // The rules are saved with the lane.
+        let bytes = s.export_json();
+        let back = core::parse_backup(bytes.as_bytes()).unwrap();
+        assert_eq!(back.workspaces, s.data.workspaces);
+
+        s.input2.clear();
+        s.apply_due_days_draft();
+        s.remove_tag("home");
+        assert_eq!((s.rules().unwrap().due_days, s.rules().unwrap().tags.len()), (None, 1));
+    }
+
+    #[test]
+    fn card_tags_do_not_touch_the_lane() {
+        let mut s = test_state();
+        s.open_card("card_paint");
+        assert!(s.add_tag("hall"));
+        assert_eq!(s.board().unwrap().find("card_paint").unwrap().0.tags, ["hall"]);
+        assert!(s.board().unwrap().columns.iter().all(|c| c.rules.is_empty()));
+        s.filter = "#hall".into();
+        let c = s.board().unwrap().find("card_paint").unwrap().0;
+        assert!(s.visible(c));
+    }
+
+    #[test]
     fn drag_card_to_another_lane() {
         let mut s = test_state();
         s.move_card("card_bike", "col_home_done", "card_gutter");
@@ -827,6 +974,22 @@ pub mod tests {
         s.switch_workspace("ws_studio");
         assert_eq!(s.data.active_workspace, "ws_studio");
         assert_eq!(s.board().unwrap().name, "Product launch");
+    }
+
+    #[test]
+    fn workspace_beside_goes_round() {
+        let mut s = test_state();
+        s.new_workspace("Third");
+        let ids: Vec<_> = s.data.workspaces.iter().map(|w| w.id.clone()).collect();
+        assert_eq!(ids.len(), 3);
+        for (i, id) in ids.iter().enumerate() {
+            s.switch_workspace(id);
+            assert_eq!(s.workspace_beside(true).as_ref(), Some(&ids[(i + 1) % 3]));
+            assert_eq!(s.workspace_beside(false).as_ref(), Some(&ids[(i + 2) % 3]));
+        }
+        s.data.workspaces.truncate(1);
+        s.data.active_workspace = ids[0].clone();
+        assert_eq!(s.workspace_beside(true), None);
     }
 
     #[test]

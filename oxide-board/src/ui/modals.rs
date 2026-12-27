@@ -6,14 +6,14 @@ use std::time::Duration;
 
 use gpui::prelude::*;
 use gpui::*;
-use gpui_component::input::{Input, Textarea};
+use gpui_component::input::{Input, InputState, Textarea};
 use gpui_component::scroll::ScrollableElement;
 
 use super::MainView;
 use super::kit::*;
 use super::menu::{MenuItem, action, field_menu};
 use crate::core::{self, LABEL_COLORS};
-use crate::state::{Modal, Page, plural, short_date};
+use crate::state::{Modal, Page, State, plural, short_date};
 use crate::theme::{Palette, contrast_text, label_color, label_name, theme_presets};
 
 type Run = Rc<dyn Fn(&mut MainView, &mut Window, &mut Context<MainView>)>;
@@ -36,7 +36,7 @@ fn field(name: impl Into<SharedString>, p: &Palette, body: impl IntoElement) -> 
     div().w_full().flex().flex_col().gap(px(5.)).child(label(name, 10.5, 600., p.muted)).child(body)
 }
 
-fn checkbox(checked: bool, p: &Palette) -> Div {
+pub fn checkbox(checked: bool, p: &Palette) -> Div {
     let fg = contrast_text(p.accent);
     div()
         .size(px(16.))
@@ -94,7 +94,7 @@ impl MainView {
                 this.focus_filter = true;
             }),
             cmd("Workspaces", "Switch or manage workspaces", "workspace", |this, _, _| this.set_page(Page::Workspaces)),
-            cmd("Settings", "Appearance and data", "settings", |this, window, cx| this.open_settings(window, cx)),
+            cmd("Settings", "Appearance, data and GitHub", "settings", |this, window, cx| this.open_settings(window, cx)),
             cmd("Switch theme", "Choose from available themes", "palette", |this, _, _| {
                 this.theme_mode = true;
                 this.s.search.clear();
@@ -105,6 +105,11 @@ impl MainView {
                 this.s.set_theme(if dark { "daylight" } else { "nocturne" })
             }),
         ];
+        list.push(if self.s.github.link.is_some() {
+            cmd("Sync with GitHub", "Save and fetch your boards now", "github", |this, _, cx| this.sync_now(cx))
+        } else {
+            cmd("Connect GitHub", "Save your boards to a repository", "github", |this, window, cx| this.open_github(window, cx))
+        });
         if let Some(w) = self.s.ws() {
             for b in &w.boards {
                 let id = b.id.clone();
@@ -262,31 +267,10 @@ impl MainView {
         let warn = (!due_text.is_empty() && due_text != card.due)
             .then(|| label(format!("Write the due date as YYYY-MM-DD, for example {}.", core::fmt_date(today)), 10., 400., p.warn));
 
-        let swatches = std::iter::once("").chain(LABEL_COLORS.iter().copied()).map(|key| {
-            let on = card.label == key;
+        let swatches = self.label_picker(&card.label, {
             let id = card_id.clone();
-            div()
-                .id(eid("label", if key.is_empty() { "none" } else { key }))
-                .size(px(28.))
-                .flex_none()
-                .rounded(px(8.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .cursor_pointer()
-                .when(on, |d| d.border_2().border_color(hx(p.text)))
-                .when(!on, |d| d.border_1().border_color(hx(p.border)).hover(move |s| s.bg(hx(hover))))
-                .tooltip(tooltip(p, label_name(key)))
-                .child(if key.is_empty() {
-                    icon("x", 12., p.muted).into_any_element()
-                } else {
-                    div().size(px(16.)).rounded(px(5.)).bg(hx(label_color(key))).into_any_element()
-                })
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.s.set_card_label(&id, key);
-                    cx.notify();
-                }))
-        });
+            move |s, key| s.set_card_label(&id, key)
+        }, cx);
 
         let mut checks = div().w_full().flex().flex_col().gap(px(5.));
         for ch in &card.checklist {
@@ -325,25 +309,7 @@ impl MainView {
                     ))),
             );
         }
-        checks = checks.child(
-            div()
-                .w_full()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(6.))
-                .child(
-                    input_frame(p, 30.)
-                        .flex_1()
-                        .child(Input::new(&self.inp.check).context_menu(field_menu(cx.weak_entity(), self.inp.check.clone())).appearance(false).w_full().h_full().px(px(0.)).text_size(px(11.5))),
-                )
-                .child(plain_button("check-add", p, "Add", "plus").h(px(30.)).on_click(cx.listener(|this, _, window, cx| {
-                    this.submit_check(window, cx);
-                    let st = this.inp.check.clone();
-                    st.update(cx, |st, cx| st.focus(window, cx));
-                    cx.notify();
-                }))),
-        );
+        checks = checks.child(self.check_adder(cx));
         let check_title = if total > 0 { format!("Checklist · {done}/{total}") } else { "Checklist".into() };
 
         let (del_id, del_title) = (card_id.clone(), card.title.clone());
@@ -360,8 +326,8 @@ impl MainView {
             })))
             .when(!card.created_at.is_empty(), |d| d.child(label(format!("Created {}", short_date(&card.created_at, today)), 10., 400., p.muted)))
             .child(div().flex_1())
-            .child(accent_button("card-done", p, "Done", "check").on_click(cx.listener(|this, _, _, cx| {
-                this.close_modal();
+            .child(accent_button("card-done", p, "Done", "check").on_click(cx.listener(|this, _, window, cx| {
+                this.finish_details(window, cx);
                 cx.notify();
             })));
 
@@ -405,8 +371,170 @@ impl MainView {
                         ),
                 )
                 .children(warn)
-                .child(field("Label", p, div().flex().flex_row().items_center().gap(px(6.)).children(swatches)))
+                .child(field("Label", p, swatches))
+                .child(field("Tags", p, self.tag_editor(&card.tags, cx)))
                 .child(field(check_title, p, checks))
+                .child(footer),
+        )
+    }
+
+    /// The label swatches, with "none" first.
+    fn label_picker(&self, selected: &str, pick: impl Fn(&mut State, &str) + Clone + 'static, cx: &mut Context<Self>) -> Div {
+        let p = &self.pal;
+        let hover = p.hover;
+        let swatches = std::iter::once("").chain(LABEL_COLORS.iter().copied()).map(|key| {
+            let on = selected == key;
+            let pick = pick.clone();
+            div()
+                .id(eid("label", if key.is_empty() { "none" } else { key }))
+                .size(px(28.))
+                .flex_none()
+                .rounded(px(8.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .when(on, |d| d.border_2().border_color(hx(p.text)))
+                .when(!on, |d| d.border_1().border_color(hx(p.border)).hover(move |s| s.bg(hx(hover))))
+                .tooltip(tooltip(p, label_name(key)))
+                .child(if key.is_empty() {
+                    icon("x", 12., p.muted).into_any_element()
+                } else {
+                    div().size(px(16.)).rounded(px(5.)).bg(hx(label_color(key))).into_any_element()
+                })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    pick(&mut this.s, key);
+                    cx.notify();
+                }))
+        });
+        div().flex().flex_row().items_center().gap(px(6.)).children(swatches)
+    }
+
+    /// The tags of the open dialog's card or rules, and a field to add more.
+    fn tag_editor(&self, tags: &[String], cx: &mut Context<Self>) -> Div {
+        let p = &self.pal;
+        let chips = tags.iter().map(|t| {
+            let tag = t.clone();
+            tag_chip(t, p, p.field).h(px(26.)).pr(px(2.)).gap(px(2.)).child(
+                icon_button(eid("tag-remove", t), p, "x", "Remove tag", 22.).on_click(cx.listener(move |this, _, _, cx| {
+                    this.s.remove_tag(&tag);
+                    cx.notify();
+                })),
+            )
+        });
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .when(!tags.is_empty(), |d| d.child(div().w_full().flex().flex_row().flex_wrap().gap(px(5.)).children(chips)))
+            .child(self.adder("tag-add", &self.inp.tag, Self::submit_tag, cx))
+    }
+
+    fn check_adder(&self, cx: &mut Context<Self>) -> Div {
+        self.adder("check-add", &self.inp.check, Self::submit_check, cx)
+    }
+
+    /// A field with an Add button that keeps the field focused.
+    fn adder(
+        &self,
+        id: &'static str,
+        input: &Entity<InputState>,
+        submit: fn(&mut Self, &mut Window, &mut Context<Self>),
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let p = &self.pal;
+        let focus = input.clone();
+        div()
+            .w_full()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(6.))
+            .child(
+                input_frame(p, 30.)
+                    .flex_1()
+                    .child(Input::new(input).context_menu(field_menu(cx.weak_entity(), input.clone())).appearance(false).w_full().h_full().px(px(0.)).text_size(px(11.5))),
+            )
+            .child(plain_button(id, p, "Add", "plus").h(px(30.)).on_click(cx.listener(move |this, _, window, cx| {
+                submit(this, window, cx);
+                focus.update(cx, |st, cx| st.focus(window, cx));
+                cx.notify();
+            })))
+    }
+
+    fn rules_dialog(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let p = &self.pal;
+        let rules = self.s.rules()?;
+        let warn = self
+            .s
+            .due_days_draft()
+            .is_err()
+            .then(|| label(format!("Enter a whole number of days up to {}, or leave it empty.", core::MAX_DUE_DAYS), 10., 400., p.warn));
+        let due = div()
+            .w_full()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(10.))
+            .child(input_frame(p, 32.).w(px(76.)).flex_none().child(
+                Input::new(&self.inp.due).context_menu(field_menu(cx.weak_entity(), self.inp.due.clone())).appearance(false).w_full().h_full().px(px(0.)).text_size(px(12.)),
+            ))
+            .child(label("days after the card is created", 11.5, 400., p.muted));
+        let mut checks = div().w_full().flex().flex_col().gap(px(5.));
+        for (i, text) in rules.checklist.iter().enumerate() {
+            checks = checks.child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(checkbox(false, p))
+                    .child(para(text.clone(), 12., p.text).flex_1().min_w_0())
+                    .child(icon_button(ElementId::NamedInteger("rule-check-remove".into(), i as u64), p, "x", "Remove item", 24.).on_click(
+                        cx.listener(move |this, _, _, cx| {
+                            this.s.edit_rules(|r| {
+                                if i < r.checklist.len() {
+                                    r.checklist.remove(i);
+                                }
+                            });
+                            cx.notify();
+                        }),
+                    )),
+            );
+        }
+        let footer = div()
+            .w_full()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(8.))
+            .when(!rules.is_empty(), |d| {
+                d.child(plain_button("rules-clear", p, "Clear rules", "trash").on_click(cx.listener(|this, _, window, cx| {
+                    this.s.edit_rules(|r| *r = Default::default());
+                    this.s.input2.clear();
+                    this.inp.due.update(cx, |st, cx| st.set_value("", window, cx));
+                    cx.notify();
+                })))
+            })
+            .child(div().flex_1())
+            .child(accent_button("rules-done", p, "Done", "check").on_click(cx.listener(|this, _, window, cx| {
+                this.finish_details(window, cx);
+                cx.notify();
+            })));
+        Some(
+            div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .gap(px(14.))
+                .child(para("Every card created in this lane starts with these. Cards already here, or moved here later, stay as they are.", 11., p.muted))
+                .child(field("Label", p, self.label_picker(&rules.label, |s, key| s.edit_rules(|r| r.label = key.into()), cx)))
+                .child(field("Tags", p, self.tag_editor(&rules.tags, cx)))
+                .child(field("Due date", p, due))
+                .children(warn)
+                .child(field("Checklist", p, checks.child(self.check_adder(cx))))
                 .child(footer),
         )
     }
@@ -506,6 +634,10 @@ impl MainView {
                     p.muted,
                 ));
                 (format!("Card limit for {name}"), 420., body.child(self.name_dialog("Most cards", "Save", "check", cx)))
+            }
+            Modal::LaneRules => {
+                let name = self.s.board().and_then(|b| b.column(&self.s.modal_target)).map(|c| c.name.clone())?;
+                (format!("Card rules for {name}"), 520., self.rules_dialog(cx)?)
             }
             Modal::Card => ("Card".into(), 560., self.card_dialog(cx)?),
             Modal::Confirm => {

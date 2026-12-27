@@ -133,8 +133,57 @@ pub struct Column {
     pub name: String,
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub limit: i32,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Rules::is_empty")]
+    pub rules: Rules,
     #[serde(default, deserialize_with = "nullable")]
     pub cards: Vec<Card>,
+}
+
+/// What a lane gives each card created in it. Moving a card into the lane
+/// changes nothing.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Rules {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    /// The due date, in days after the card is created.
+    #[serde(rename = "dueDays", default, skip_serializing_if = "Option::is_none")]
+    pub due_days: Option<i64>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Vec::is_empty")]
+    pub checklist: Vec<String>,
+}
+
+/// The furthest a rule can put a due date: ten years.
+pub const MAX_DUE_DAYS: i64 = 3650;
+
+impl Rules {
+    pub fn is_empty(&self) -> bool {
+        *self == Rules::default()
+    }
+
+    /// Fills in a new card.
+    pub fn apply(&self, card: &mut Card, today: jiff::civil::Date) {
+        card.label = self.label.clone();
+        card.tags = self.tags.clone();
+        if let Some(due) = self.due_days.and_then(|n| today.checked_add(jiff::Span::new().days(n.clamp(0, MAX_DUE_DAYS))).ok()) {
+            card.due = fmt_date(due);
+        }
+        card.checklist = self.checklist.iter().map(|text| Check { id: new_id("chk"), text: text.clone(), done: false }).collect();
+    }
+}
+
+/// Adds the comma-separated tags in `text`, without a leading # and without
+/// repeating one that is there in any case. False when `text` holds none.
+pub fn add_tags(tags: &mut Vec<String>, text: &str) -> bool {
+    let mut any = false;
+    for tag in text.split(',').map(|t| t.trim().trim_start_matches('#').trim()).filter(|t| !t.is_empty()) {
+        any = true;
+        if !tags.iter().any(|t| t.to_lowercase() == tag.to_lowercase()) {
+            tags.push(tag.to_string());
+        }
+    }
+    any
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -147,6 +196,8 @@ pub struct Card {
     pub description: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub label: String,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
     /// YYYY-MM-DD.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub due: String,
@@ -241,13 +292,20 @@ impl Card {
         parse_date(&self.due).is_some_and(|d| d < today)
     }
 
-    /// Whether title, description or checklist contain q, case-insensitively.
+    /// Whether title, description, tags or checklist contain q,
+    /// case-insensitively. "#home" finds the tag home.
     pub fn matches(&self, q: &str) -> bool {
         let q = q.trim().to_lowercase();
         if q.is_empty() {
             return true;
         }
+        if let Some(tag) = q.strip_prefix('#').filter(|t| !t.is_empty()) {
+            if self.tags.iter().any(|t| t.to_lowercase().contains(tag)) {
+                return true;
+            }
+        }
         self.title.to_lowercase().contains(&q)
+            || self.tags.iter().any(|t| t.to_lowercase().contains(&q))
             || self.description.to_lowercase().contains(&q)
             || self.checklist.iter().any(|c| c.text.to_lowercase().contains(&q))
     }
@@ -256,7 +314,7 @@ impl Card {
 impl Board {
     /// A board with the three lanes most boards start from.
     pub fn new(name: &str) -> Board {
-        let lane = |n: &str| Column { id: new_id("col"), name: n.into(), limit: 0, cards: vec![] };
+        let lane = |n: &str| Column { id: new_id("col"), name: n.into(), ..Default::default() };
         Board {
             id: new_id("board"),
             name: name.trim().into(),
@@ -398,6 +456,7 @@ fn card(id: &str, title: &str, label: &str, due: &str, desc: &str, checks: Vec<C
         id: id.into(),
         title: title.into(),
         label: label.into(),
+        tags: vec![],
         due: due.into(),
         description: desc.into(),
         checklist: checks,
@@ -410,7 +469,7 @@ fn chk(id: &str, text: &str, done: bool) -> Check {
 }
 
 fn col(id: &str, name: &str, limit: i32, cards: Vec<Card>) -> Column {
-    Column { id: id.into(), name: name.into(), limit, cards }
+    Column { id: id.into(), name: name.into(), limit, cards, ..Default::default() }
 }
 
 pub fn default_data() -> Data {
@@ -557,6 +616,18 @@ mod tests {
         assert!(c.matches("batteries"));
         assert!(c.matches("  "));
         assert!(!c.matches("garden"));
+        c.tags.push("Home".into());
+        assert!(c.matches("home") && c.matches("#hom"));
+        assert!(!c.matches("#batteries"));
+    }
+
+    #[test]
+    fn tags_are_cleaned() {
+        let mut tags = vec!["Home".to_string()];
+        assert!(add_tags(&mut tags, " #garden, home ,, Two words"));
+        assert_eq!(tags, ["Home", "garden", "Two words"]);
+        assert!(!add_tags(&mut tags, " , # "));
+        assert_eq!(tags.len(), 3);
     }
 
     #[test]

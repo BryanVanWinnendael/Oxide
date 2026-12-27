@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod connection;
 #[allow(dead_code)]
 mod core;
 #[allow(dead_code)]
@@ -46,12 +47,17 @@ fn main() {
                 return;
             }
         };
+        let missing = !store.file().exists();
         let (data, err) = store.load();
+        let fresh = missing || err.is_some();
         if let Some(e) = err {
             eprintln!("load failed: {e}");
         }
         ui::winstate::init(store.dir().to_path_buf());
-        let state = state::State::new(store, data);
+        let mut state = state::State::new(store, data);
+        if fresh {
+            state.forget_base();
+        }
 
         let min = size(px(960.), px(640.));
         let options = WindowOptions {
