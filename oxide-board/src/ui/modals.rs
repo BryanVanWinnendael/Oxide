@@ -10,6 +10,7 @@ use gpui_component::input::{Input, InputState, Textarea};
 use gpui_component::scroll::ScrollableElement;
 
 use super::MainView;
+use super::color_picker::SetColor;
 use super::kit::*;
 use super::menu::{MenuItem, action, field_menu};
 use crate::core::{self, Board, LABEL_COLORS, Link};
@@ -379,15 +380,19 @@ impl MainView {
         )
     }
 
-    /// The label swatches, with "none" first.
-    fn label_picker(&self, selected: &str, pick: impl Fn(&mut State, &str) + Clone + 'static, cx: &mut Context<Self>) -> Div {
+    /// The label swatches: none, the built-in colors, the custom ones in use,
+    /// and a button for another color.
+    fn label_picker(&self, selected: &str, pick: impl Fn(&mut State, &str) + 'static, cx: &mut Context<Self>) -> Div {
         let p = &self.pal;
         let hover = p.hover;
-        let swatches = std::iter::once("").chain(LABEL_COLORS.iter().copied()).map(|key| {
+        let own: SetColor = Rc::new(pick);
+        let (custom, start) = (own.clone(), selected.to_string());
+        let keys = std::iter::once(String::new()).chain(LABEL_COLORS.iter().map(|k| k.to_string())).chain(self.s.custom_colors());
+        let swatches = keys.map(|key| {
             let on = selected == key;
-            let pick = pick.clone();
+            let pick = own.clone();
             div()
-                .id(eid("label", if key.is_empty() { "none" } else { key }))
+                .id(eid("label", if key.is_empty() { "none" } else { &key }))
                 .size(px(28.))
                 .flex_none()
                 .rounded(px(8.))
@@ -397,18 +402,23 @@ impl MainView {
                 .cursor_pointer()
                 .when(on, |d| d.border_2().border_color(hx(p.text)))
                 .when(!on, |d| d.border_1().border_color(hx(p.border)).hover(move |s| s.bg(hx(hover))))
-                .tooltip(tooltip(p, label_name(key)))
+                .tooltip(tooltip(p, label_name(&key)))
                 .child(if key.is_empty() {
                     icon("x", 12., p.muted).into_any_element()
                 } else {
-                    div().size(px(16.)).rounded(px(5.)).bg(hx(label_color(key))).into_any_element()
+                    div().size(px(16.)).rounded(px(5.)).bg(hx(label_color(&key))).into_any_element()
                 })
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    pick(&mut this.s, key);
+                    pick(&mut this.s, &key);
                     cx.notify();
                 }))
         });
-        div().flex().flex_row().items_center().gap(px(6.)).children(swatches)
+        div().w_full().flex().flex_row().flex_wrap().items_center().gap(px(6.)).children(swatches).child(
+            icon_button("label-custom", p, "palette", "Custom color", 28.)
+                .border_1()
+                .border_color(hx(p.border))
+                .on_click(cx.listener(move |this, _, window, cx| this.open_color_picker(&start, custom.clone(), window, cx))),
+        )
     }
 
     /// The tags of the open dialog's card or rules, and a field to add more.

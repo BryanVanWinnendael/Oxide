@@ -12,7 +12,7 @@ use gpui_component::scroll::ScrollableElement;
 use super::kit::*;
 use super::menu::field_menu;
 use super::{BoardDrag, CardDrag, Ghost, LaneDrag, MainView};
-use crate::core::{Board, Card, Column, LABEL_COLORS, LinkCount, Rules};
+use crate::core::{Board, Card, Column, LABEL_COLORS, LinkCount, Rules, is_custom_color};
 use crate::state::{Page, plural, short_date};
 use crate::theme::{Palette, label_color, label_name};
 
@@ -190,11 +190,13 @@ impl MainView {
 
     fn label_filter_chips(&self, b: &Board, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let p = &self.pal;
-        let used: Vec<&str> = LABEL_COLORS
-            .iter()
-            .copied()
-            .filter(|k| b.columns.iter().any(|c| c.cards.iter().any(|card| card.label == *k)))
-            .collect();
+        let labels = || b.columns.iter().flat_map(|c| &c.cards).map(|c| c.label.as_str());
+        let mut used: Vec<&str> = LABEL_COLORS.iter().copied().filter(|k| labels().any(|l| l == *k)).collect();
+        for key in labels().filter(|l| is_custom_color(l)) {
+            if !used.contains(&key) {
+                used.push(key);
+            }
+        }
         if used.is_empty() {
             return None;
         }
@@ -203,9 +205,11 @@ impl MainView {
             let on = self.s.label_filter == key;
             let col = label_color(key);
             let tip = format!("Only {} cards", label_name(key));
+            let key = key.to_string();
             div()
-                .id(eid("label-filter", key))
+                .id(eid("label-filter", &key))
                 .size(px(24.))
+                .flex_none()
                 .rounded(px(99.))
                 .flex()
                 .items_center()
@@ -218,11 +222,11 @@ impl MainView {
                 .tooltip(tooltip(p, tip))
                 .child(div().size(px(10.)).rounded(px(99.)).bg(hx(col)))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.s.label_filter = if this.s.label_filter == key { String::new() } else { key.to_string() };
+                    this.s.label_filter = if this.s.label_filter == key { String::new() } else { key.clone() };
                     cx.notify();
                 }))
         });
-        Some(div().flex().flex_row().gap(px(3.)).items_center().flex_none().children(chips))
+        Some(div().id("label-filters").flex().flex_row().gap(px(3.)).items_center().flex_none().max_w(px(324.)).overflow_x_scroll().children(chips))
     }
 
     fn filter_field(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {

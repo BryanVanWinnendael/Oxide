@@ -311,9 +311,14 @@ pub struct Settings {
 /// Card and board label keys, in picker order.
 pub const LABEL_COLORS: [&str; 8] = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"];
 
-/// Whether key is empty (no label) or a known label color.
+/// Whether key is a color of the user's own, written as #rrggbb.
+pub fn is_custom_color(key: &str) -> bool {
+    key.len() == 7 && key.starts_with('#') && key.bytes().skip(1).all(|c| c.is_ascii_hexdigit())
+}
+
+/// Whether key is empty (no label), a known label color or a custom one.
 pub fn valid_label(key: &str) -> bool {
-    key.is_empty() || LABEL_COLORS.contains(&key)
+    key.is_empty() || LABEL_COLORS.contains(&key) || is_custom_color(key)
 }
 
 pub fn new_id(prefix: &str) -> String {
@@ -815,6 +820,16 @@ mod tests {
         assert_eq!(b.links("card_bike").len(), 1);
         b.delete_column("col_home_done");
         assert!(b.find("card_bike").unwrap().0.relations.is_empty());
+    }
+
+    #[test]
+    fn labels_take_any_color() {
+        for ok in ["", "red", "#12ab9F"] {
+            assert!(valid_label(ok), "{ok}");
+        }
+        for bad in ["neon", "#12ab9", "#12ab9g", "12ab9f0", "#1234567", "#é2345"] {
+            assert!(!valid_label(bad), "{bad}");
+        }
     }
 
     #[test]

@@ -633,6 +633,20 @@ impl State {
         self.board_mut()?.find_mut(id)
     }
 
+    /// The custom colors this workspace uses, for picking one again.
+    pub fn custom_colors(&self) -> Vec<String> {
+        let mut found: Vec<String> = vec![];
+        for b in self.ws().iter().flat_map(|w| &w.boards) {
+            let lanes = b.columns.iter().flat_map(|c| std::iter::once(&c.rules.label).chain(c.cards.iter().map(|c| &c.label)));
+            for key in std::iter::once(&b.color).chain(lanes) {
+                if core::is_custom_color(key) && !found.contains(key) {
+                    found.push(key.clone());
+                }
+            }
+        }
+        found
+    }
+
     pub fn set_card_label(&mut self, id: &str, key: &str) {
         if let Some(c) = self.card_mut(id) {
             c.label = key.into();
@@ -972,6 +986,23 @@ pub mod tests {
         s.apply_due_days_draft();
         s.remove_tag("home");
         assert_eq!((s.rules().unwrap().due_days, s.rules().unwrap().tags.len()), (None, 1));
+    }
+
+    #[test]
+    fn custom_colors_are_offered_again() {
+        let mut s = test_state();
+        assert!(s.custom_colors().is_empty());
+        s.set_card_label("card_bike", "#12ab9f");
+        s.set_card_label("card_paint", "#12ab9f");
+        s.set_card_label("card_shelf", "red");
+        let id = s.board().unwrap().id.clone();
+        s.set_board_color(&id, "#00ff00");
+        assert_eq!(s.custom_colors(), ["#00ff00", "#12ab9f"]);
+        s.label_filter = "#12ab9f".into();
+        let shown = s.board().unwrap().columns.iter().flat_map(|c| &c.cards).filter(|c| s.visible(c)).count();
+        assert_eq!(shown, 2);
+        let back = core::parse_backup(s.export_json().as_bytes()).unwrap();
+        assert_eq!(back.workspaces, s.data.workspaces);
     }
 
     #[test]

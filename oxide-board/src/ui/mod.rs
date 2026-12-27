@@ -2,6 +2,7 @@
 //! `MainView` owns the app state and every view reads it.
 
 mod board;
+mod color_picker;
 mod gfx;
 mod github;
 pub mod kit;
@@ -105,6 +106,7 @@ pub struct Inputs {
     pub check: Entity<InputState>,
     pub tag: Entity<InputState>,
     pub link: Entity<InputState>,
+    pub color: Entity<InputState>,
     pub search: Entity<InputState>,
 }
 
@@ -116,6 +118,7 @@ pub struct MainView {
     pub rects: Rects,
     pub menu: Option<Menu>,
     menu_seq: usize,
+    color_pick: Option<color_picker::ColorPick>,
     theme_key: String,
 
     // What the last frame showed, to notice opens and set up their inputs.
@@ -176,6 +179,7 @@ impl MainView {
             due: new_input(window, cx, "YYYY-MM-DD"),
             check: new_input(window, cx, "Add an item"),
             tag: new_input(window, cx, "Add a tag"),
+            color: new_input(window, cx, "#4a8cf0 or rgb(74, 140, 240)"),
             link: new_input(window, cx, "Find a card on this board"),
             search: new_input(window, cx, "Type a command…"),
         };
@@ -229,6 +233,7 @@ impl MainView {
             None,
         );
         sync(&inp.check, |t, v| t.s.check_draft = v, Some(Self::submit_check));
+        sync(&inp.color, Self::type_picked_color, Some(Self::use_picked_color));
         sync(&inp.link, |t, v| t.s.link_draft = v, Some(Self::submit_link));
         sync(&inp.tag, |t, v| t.s.tag_draft = v, Some(Self::submit_tag));
         sync(&inp.search, |t, v| t.s.search = v, Some(Self::run_first_command));
@@ -257,6 +262,7 @@ impl MainView {
             rects: Rects::default(),
             menu: None,
             menu_seq: 0,
+            color_pick: None,
             theme_key: String::new(),
             seen_modal: Modal::None,
             seen_target: String::new(),
@@ -591,7 +597,7 @@ impl MainView {
     /// a shortcut never throws away what is being typed there.
     fn switch_from_keys(&mut self, id: Option<String>, cx: &mut Context<Self>) {
         let Some(id) = id else { return };
-        if self.s.modal != Modal::None {
+        if self.s.modal != Modal::None || self.color_pick.is_some() {
             return;
         }
         self.menu = None;
@@ -622,6 +628,8 @@ impl MainView {
     fn dismiss(&mut self, _: &Dismiss, window: &mut Window, cx: &mut Context<Self>) {
         if self.menu.is_some() {
             self.menu = None;
+        } else if self.color_pick.is_some() {
+            self.close_color_picker(window, cx);
         } else if self.s.ws_open {
             self.s.ws_open = false;
         } else if self.s.modal != Modal::None {
@@ -1216,7 +1224,7 @@ impl MainView {
 
 impl Render for MainView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        suppress_tooltips(self.menu.is_some());
+        suppress_tooltips(self.menu.is_some() || self.color_pick.is_some());
         self.sync_theme(window, cx);
         self.sync_inputs(window, cx);
         if !cx.has_active_drag() {
@@ -1245,6 +1253,7 @@ impl Render for MainView {
         let top = self.top_window() == 1;
         let ws_pop = top.then(|| self.workspace_popover(window, cx)).flatten();
         let modal = top.then(|| self.modal_layer(window, cx)).flatten();
+        let color = top.then(|| self.color_layer(window, cx)).flatten();
         let menu = top.then(|| self.menu_layer(window, cx)).flatten();
         let toasts = top.then(|| self.toast_layer(window, cx)).flatten();
         let (chrome, fill) = self.chrome(&p);
@@ -1340,6 +1349,7 @@ impl Render for MainView {
             .child(div().flex_1().min_h_0().flex().flex_row().children(sidebar).child(stage))
             .children(ws_pop)
             .children(modal)
+            .children(color)
             .children(menu)
             .children(toasts)
     }

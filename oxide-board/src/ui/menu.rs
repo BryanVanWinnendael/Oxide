@@ -12,9 +12,10 @@ use gpui_component::scroll::ScrollableElement;
 
 use super::MainView;
 use super::kit::*;
+use super::color_picker::SetColor;
 use crate::core::LABEL_COLORS;
-use crate::state::plural;
-use crate::theme::label_name;
+use crate::state::{State, plural};
+use crate::theme::{Color, label_color, label_name};
 
 pub type Act = Rc<dyn Fn(&mut MainView, &mut Window, &mut Context<MainView>)>;
 
@@ -26,6 +27,8 @@ pub struct MenuItem {
     pub disabled: bool,
     pub separator: bool,
     pub checked: bool,
+    /// Shown as a dot in place of the icon.
+    pub color: Option<Color>,
     pub submenu: Vec<MenuItem>,
     pub action: Option<Act>,
 }
@@ -39,6 +42,7 @@ pub struct Menu {
 
 const MENU_W: f32 = 228.0;
 const SUBMENU_W: f32 = 244.0;
+const SUBMENU_LIST_H: f32 = 341.0;
 
 pub fn action(label: &str, icon: &'static str, f: impl Fn(&mut MainView, &mut Window, &mut Context<MainView>) + 'static) -> MenuItem {
     MenuItem { label: label.into(), icon, action: Some(Rc::new(f)), ..Default::default() }
@@ -136,6 +140,8 @@ impl MainView {
         let hover = if it.danger { p.bad.alpha(0.10) } else { p.hover };
         let lead = if it.checked {
             icon("check", 13., p.accent).into_any_element()
+        } else if let Some(c) = it.color {
+            div().size(px(13.)).flex_none().flex().items_center().justify_center().child(div().size(px(10.)).rounded(px(3.)).bg(hx(c))).into_any_element()
         } else if !it.icon.is_empty() {
             icon(it.icon, 13., ic).into_any_element()
         } else {
@@ -244,7 +250,7 @@ impl MainView {
         let sub = match (menu.submenu, sub_at) {
             (Some(i), Some(top)) => {
                 let it = &menu.items[i];
-                let sub_h = (12. + 24. + 1. + it.submenu.len() as f32 * 31.).min(12. + 25. + 300.) + 2.;
+                let sub_h = (12. + 24. + 1. + it.submenu.len() as f32 * 31.).min(12. + 25. + SUBMENU_LIST_H) + 2.;
                 let mut sx = x + MENU_W;
                 if sx + SUBMENU_W > win_w - 8. {
                     sx = x - SUBMENU_W;
@@ -269,7 +275,7 @@ impl MainView {
                                 .items_center()
                                 .child(section_label(&it.label, p)),
                         )
-                        .child(div().id("submenu-scroll").max_h(px(300.)).child(list).overflow_y_scrollbar()),
+                        .child(div().id("submenu-scroll").max_h(px(SUBMENU_LIST_H)).child(list).overflow_y_scrollbar()),
                 )
             }
             _ => None,
@@ -309,16 +315,22 @@ impl MainView {
 
     // The app's menus.
 
-    fn color_menu(&self, current: &str, set: impl Fn(&mut MainView, &str) + 'static) -> Vec<MenuItem> {
-        let set = Rc::new(set);
-        std::iter::once("")
-            .chain(LABEL_COLORS.iter().copied())
-            .map(|key| {
-                let set = set.clone();
-                let ic = if key == current { "check" } else { "circle" };
-                action(&label_name(key), ic, move |this, _, _| set(this, key))
-            })
-            .collect()
+    fn color_menu(&self, current: &str, set: impl Fn(&mut State, &str) + 'static) -> Vec<MenuItem> {
+        let set: SetColor = Rc::new(set);
+        let (own, start) = (set.clone(), current.to_string());
+        let mut items = vec![action("Custom color\u{2026}", "palette", move |this, window, cx| {
+            this.open_color_picker(&start, own.clone(), window, cx)
+        })];
+        let keys = std::iter::once(String::new()).chain(LABEL_COLORS.iter().map(|k| k.to_string())).chain(self.s.custom_colors());
+        items.extend(keys.map(|key| {
+            let set = set.clone();
+            MenuItem {
+                checked: key == current,
+                color: (!key.is_empty()).then(|| label_color(&key)),
+                ..action(&label_name(&key), "circle", move |this, _, _| set(&mut this.s, &key))
+            }
+        }));
+        items
     }
 
     pub fn board_menu(&self, id: &str) -> Vec<MenuItem> {
@@ -331,7 +343,7 @@ impl MainView {
             MenuItem {
                 label: "Color".into(),
                 icon: "palette",
-                submenu: self.color_menu(&color, move |this, k| this.s.set_board_color(&i3, k)),
+                submenu: self.color_menu(&color, move |s, k| s.set_board_color(&i3, k)),
                 ..Default::default()
             },
             action("Duplicate board", "copy", move |this, _, _| this.s.duplicate_board(&i4)),
@@ -406,7 +418,7 @@ impl MainView {
             MenuItem {
                 label: "Label".into(),
                 icon: "tag",
-                submenu: self.color_menu(&label, move |this, k| this.s.set_card_label(&i2, k)),
+                submenu: self.color_menu(&label, move |s, k| s.set_card_label(&i2, k)),
                 ..Default::default()
             },
             action("Duplicate", "copy", move |this, _, _| this.s.duplicate_card(&i3)),

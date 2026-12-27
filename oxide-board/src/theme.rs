@@ -1,7 +1,7 @@
 //! Palettes, accents and the chrome gradient. A port of the Go app's theme.go;
 //! colors use MyGo's 8-bit RGBA model so mixes land on the same values.
 
-use crate::core::{CustomTheme, Settings};
+use crate::core::{CustomTheme, LABEL_COLORS, Settings, is_custom_color};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Color {
@@ -605,6 +605,7 @@ pub fn relative_luminance(c: Color) -> f64 {
 /// light and dark.
 pub fn label_color(key: &str) -> Color {
     Color::hex(match key {
+        _ if is_custom_color(key) => key,
         "red" => "#e5534b",
         "orange" => "#ec8a3a",
         "yellow" => "#d9a92b",
@@ -617,9 +618,21 @@ pub fn label_color(key: &str) -> Color {
     })
 }
 
+/// How a label keeps this color: the name of a built-in one when it is the
+/// same color, so both count as one label, or else its hex.
+pub fn label_key(c: Color) -> String {
+    match LABEL_COLORS.into_iter().find(|key| label_color(key) == c) {
+        Some(key) => key.into(),
+        None => c.to_hex(),
+    }
+}
+
 pub fn label_name(key: &str) -> String {
     if key.is_empty() {
         return "None".into();
+    }
+    if is_custom_color(key) {
+        return key.to_uppercase();
     }
     let mut c = key.chars();
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
@@ -656,6 +669,17 @@ mod tests {
         assert_eq!(parse_theme_color("rgb(1, 2, 3)"), Some(Color::rgb(1, 2, 3)));
         assert_eq!(parse_theme_color("ff7058"), Some(Color::hex("#ff7058")));
         assert_eq!(parse_theme_color("nope"), None);
+    }
+
+    #[test]
+    fn label_keys_round_trip() {
+        for key in LABEL_COLORS {
+            assert_eq!(label_key(label_color(key)), key);
+        }
+        let own = label_key(Color::rgb(0x12, 0xab, 0x9f));
+        assert_eq!(own, "#12ab9f");
+        assert_eq!(label_color(&own), Color::rgb(0x12, 0xab, 0x9f));
+        assert_eq!(label_name(&own), "#12AB9F");
     }
 
     #[test]
