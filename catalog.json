@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updated": "2026-12-12",
+  "updated": "2026-12-27",
   "apps": [
     {
       "id": "oxidepost",
@@ -17,12 +17,13 @@
         "Request history",
         "Import and export workspaces",
         "Customise the theme and look: palettes, your own themes, workspace colour and window material",
-        "Local-first: no account, no cloud"
+        "Optional GitHub sync to your own repository; tokens and passwords stay on your device",
+        "Local-first: no account needed"
       ],
-      "version": "1.0.0",
+      "version": "1.1.0",
       "identifier": "com.bryanvanwinnendael.oxidepost",
       "exe": "oxide-post.exe",
-      "setup": "https://github.com/BryanVanWinnendael/Oxide/releases/latest/download/oxide-post-setup-1.0.0-amd64.exe",
+      "setup": "https://github.com/BryanVanWinnendael/Oxide/releases/latest/download/oxide-post-setup-1.1.0-amd64.exe",
       "preview": "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-post/resources/preview1.png",
       "hero": "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-post/resources/preview1.png",
       "screenshots": [
@@ -86,16 +87,19 @@
       "features": [
         "Boards with lanes and cards you drag between them",
         "A separate set of boards for every workspace",
-        "Labels, due dates, descriptions and checklists on cards",
+        "Labels in any color, tags, due dates, descriptions and checklists on cards",
+        "Relations between cards, such as blocked by",
+        "Card rules per lane that fill in new cards",
         "Card limits per lane",
-        "Filter cards by text or label",
+        "Filter cards by text, tag or label",
         "Customise the theme and look: palettes, your own themes, workspace colour and window material",
-        "Local-first: no account, no cloud"
+        "Optional GitHub sync to your own repository",
+        "Local-first: no account needed"
       ],
-      "version": "1.0.0",
+      "version": "1.1.0",
       "identifier": "com.bryanvanwinnendael.oxideboard",
       "exe": "oxide-board.exe",
-      "setup": "https://github.com/BryanVanWinnendael/Oxide/releases/latest/download/oxide-board-setup-1.0.0-amd64.exe",
+      "setup": "https://github.com/BryanVanWinnendael/Oxide/releases/latest/download/oxide-board-setup-1.1.0-amd64.exe",
       "preview": "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-board/resources/preview1.png",
       "hero": "https://raw.githubusercontent.com/BryanVanWinnendael/Oxide/main/oxide-board/resources/preview1.png",
       "screenshots": [

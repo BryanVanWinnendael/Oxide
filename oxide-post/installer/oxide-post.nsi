@@ -2,7 +2,7 @@
 ; its uninstall key. Built by .github/workflows/release.yml.
 
 !ifndef VERSION
-  !define VERSION "1.0.0"
+  !define VERSION "1.1.0"
 !endif
 !define IDENTIFIER "com.bryanvanwinnendael.oxidepost"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${IDENTIFIER}"
