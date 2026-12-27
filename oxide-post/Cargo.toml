@@ -12,7 +12,7 @@ gpui_platform = "=0.3.0"
 image = { version = "0.25", default-features = false }
 jiff = "1"
 p12-keystore = "0.2"
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "native-tls", "gzip", "deflate", "brotli"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "native-tls", "gzip", "deflate", "brotli"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
@@ -21,6 +21,8 @@ x509-parser = "0.18"
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
+# Encrypts the GitHub sign-in (src/core/secret.rs)
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 
 [dev-dependencies]
 flate2 = "1"

@@ -18,7 +18,7 @@ use crate::state::{expiry_state, pretty_date, quote};
 use crate::theme::{self, Palette, accent_color, contrast_text};
 
 pub const SETTINGS_RAIL_DEFAULT_WIDTH: f32 = 194.0;
-const TABS: [&str; 4] = ["requests", "certificates", "data", "about"];
+const TABS: [&str; 5] = ["requests", "certificates", "data", "github", "about"];
 const SETTINGS_RAIL_MIN_WIDTH: f32 = 170.0;
 
 pub struct MaterialOption {
@@ -81,7 +81,9 @@ impl SettingsView {
         window.focus(&focus, cx);
         let secs = fmt_secs(main.read(cx).s.timeout_secs());
         let timeout = cx.new(|cx| InputState::new(window, cx).default_value(secs));
-        let mut subs = vec![cx.observe(&main, |_, _, cx| cx.notify())];
+        let (fields, mut subs) = super::github::Fields::new(&main, window, cx);
+        main.update(cx, |this, _| this.github_fields = Some(fields));
+        subs.push(cx.observe(&main, |_, _, cx| cx.notify()));
         subs.push(cx.subscribe_in(&timeout, window, |this, st, ev: &InputEvent, window, cx| match ev {
             InputEvent::Change => {
                 let v = st.read(cx).value().trim().parse::<f64>().ok().filter(|v| (1.0..=300.0).contains(v));
@@ -108,6 +110,8 @@ impl SettingsView {
         window.on_window_should_close(cx, move |_, cx| {
             m.update(cx, |this, cx| {
                 this.settings = None;
+                this.github_fields = None;
+                this.s.cancel_connect();
                 this.menu = None;
                 this.material_open = false;
                 this.settings_resizing = false;
@@ -168,6 +172,7 @@ impl MainView {
             "requests" => "Requests",
             "certificates" => "Certificates",
             "data" => "Data",
+            "github" => "GitHub",
             "about" => "About",
             _ => "Appearance",
         }
@@ -231,6 +236,7 @@ impl MainView {
             .child(self.rail_item("requests", "Requests", "send", String::new(), cx))
             .child(self.rail_item("certificates", "Certificates", "certificate", self.s.data.certificates.len().to_string(), cx))
             .child(self.rail_item("data", "Data", "file", String::new(), cx))
+            .child(self.rail_item("github", "GitHub", "github", String::new(), cx))
             .child(self.rail_item("about", "About", "info", String::new(), cx))
             .child(div().flex_1())
             .child(label(version_label(), 9., 400., p.muted).px(px(6.)))
@@ -258,6 +264,7 @@ impl MainView {
             "requests" => self.settings_requests(timeout, cx).into_any_element(),
             "certificates" => self.settings_certificates(cx).into_any_element(),
             "data" => self.settings_data(cx).into_any_element(),
+            "github" => self.settings_github(cx).into_any_element(),
             "about" => self.settings_about(cx).into_any_element(),
             _ => self.settings_appearance(cx).into_any_element(),
         };
@@ -382,7 +389,7 @@ impl MainView {
             }))
     }
 
-    fn settings_section(&self, title: &str, subtitle: &str) -> Div {
+    pub(super) fn settings_section(&self, title: &str, subtitle: &str) -> Div {
         let p = &self.pal;
         div()
             .flex()
@@ -393,7 +400,7 @@ impl MainView {
             .when(!subtitle.is_empty(), |d| d.child(para(subtitle.to_string(), 10.5, p.muted)))
     }
 
-    fn note_row(&self, ic: &str, text: String, py: f32, px_: f32) -> Div {
+    pub(super) fn note_row(&self, ic: &str, text: String, py: f32, px_: f32) -> Div {
         let p = &self.pal;
         div()
             .w_full()
@@ -1186,10 +1193,10 @@ impl MainView {
                             .flex_col()
                             .gap(px(1.))
                             .child(label(version_label(), 12.5, 650., p.text))
-                            .child(label("Requests, collections and environments, stored on this device.", 10., 400., p.muted)),
+                            .child(label("Requests, collections and environments, in one app.", 10., 400., p.muted)),
                     ),
             )
-            .child(self.settings_section("Local storage", "Oxide Post keeps its state on this device only. There is no sync service."))
+            .child(self.settings_section("Local storage", "Everything is stored on this device. Connect GitHub to also keep a copy in your own private repository."))
             .child(
                 div()
                     .flex()
@@ -1226,9 +1233,14 @@ impl MainView {
                         cx.notify();
                     })))
                     .child(plain_button("reset-data", p, "Reset app data", "refresh").on_click(cx.listener(|this, _, _, cx| {
+                        let linked = this.s.github.link.is_some();
                         this.s.open_confirm(
                             "Reset everything?",
-                            "Workspaces, collections, environments, certificates and settings will be replaced with the starter data. This cannot be undone.",
+                            if linked {
+                                "Workspaces, collections, environments, certificates and settings will be replaced with the starter data, also on GitHub at the next sync. Earlier versions stay in the repository's history, without tokens and passwords."
+                            } else {
+                                "Workspaces, collections, environments, certificates and settings will be replaced with the starter data. This cannot be undone."
+                            },
                             |s| s.reset_data(),
                         );
                         cx.notify();

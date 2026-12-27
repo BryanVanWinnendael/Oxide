@@ -2,6 +2,7 @@
 
 #[allow(dead_code, unused_imports)]
 mod core;
+mod connection;
 #[allow(dead_code)]
 mod editor;
 mod icons;
@@ -46,12 +47,17 @@ fn main() {
                 return;
             }
         };
+        let missing = !store.file().exists();
         let (data, err) = store.load();
+        let fresh = missing || err.is_some();
         if let Some(e) = err {
             eprintln!("starting with default data: {e}");
         }
         ui::winstate::init(store.dir().to_path_buf());
         let mut state = state::State::new(store, data);
+        if fresh {
+            state.forget_base();
+        }
         state.save();
 
         let min = size(px(960.), px(640.));

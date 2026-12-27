@@ -194,6 +194,7 @@ pub struct State {
     pub toasts: Vec<Toast>,
     /// The open theme editor's draft.
     pub editor: Option<crate::editor::Editor>,
+    pub github: crate::connection::Connection,
     last_json: String,
 }
 
@@ -269,6 +270,7 @@ pub const SEARCH_SHORTCUT: &str = "Ctrl+Space";
 
 impl State {
     pub fn new(store: Store, data: Data) -> State {
+        let github = crate::connection::Connection::load(&store);
         State {
             store,
             data,
@@ -308,6 +310,7 @@ impl State {
             theme_preview_last: String::new(),
             toasts: vec![],
             editor: None,
+            github,
             last_json: String::new(),
         }
     }

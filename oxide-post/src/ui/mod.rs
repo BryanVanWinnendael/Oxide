@@ -4,6 +4,7 @@
 //! tree, the request tab strip, page headers and the overlay layers.
 
 mod gfx;
+mod github;
 pub mod kit;
 mod menu;
 mod modals;
@@ -135,6 +136,7 @@ pub struct MainView {
 
     pub settings: Option<AnyWindowHandle>,
     pub settings_tab: String,
+    pub github_fields: Option<github::Fields>,
     pub settings_w: f32,
     pub settings_resizing: bool,
     pub material_open: bool,
@@ -148,6 +150,7 @@ pub struct MainView {
 impl MainView {
     pub fn new(s: State, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let subs = vec![cx.observe_window_appearance(window, |_, _, cx| cx.notify())];
+        Self::start_sync_timer(cx);
         let side_w = s.sidebar_w;
         let pal = s.palette();
         MainView {
@@ -173,6 +176,7 @@ impl MainView {
             env_seq: 0,
             settings: None,
             settings_tab: "appearance".into(),
+            github_fields: None,
             settings_w: settings::SETTINGS_RAIL_DEFAULT_WIDTH,
             settings_resizing: false,
             material_open: false,
@@ -792,6 +796,7 @@ impl MainView {
                     .flex_col()
                     .gap(px(6.))
                     .flex_none()
+                    .children(self.sync_row(cx))
                     .child(
                         div()
                             .id("command")
