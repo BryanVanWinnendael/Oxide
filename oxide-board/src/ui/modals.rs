@@ -12,7 +12,7 @@ use gpui_component::scroll::ScrollableElement;
 use super::MainView;
 use super::kit::*;
 use super::menu::{MenuItem, action, field_menu};
-use crate::core::{self, LABEL_COLORS};
+use crate::core::{self, Board, LABEL_COLORS, Link};
 use crate::state::{Modal, Page, State, plural, short_date};
 use crate::theme::{Palette, contrast_text, label_color, label_name, theme_presets};
 
@@ -374,6 +374,7 @@ impl MainView {
                 .child(field("Label", p, swatches))
                 .child(field("Tags", p, self.tag_editor(&card.tags, cx)))
                 .child(field(check_title, p, checks))
+                .child(field("Relations", p, self.relation_editor(b, &card.id, cx)))
                 .child(footer),
         )
     }
@@ -429,6 +430,135 @@ impl MainView {
             .gap(px(6.))
             .when(!tags.is_empty(), |d| d.child(div().w_full().flex().flex_row().flex_wrap().gap(px(5.)).children(chips)))
             .child(self.adder("tag-add", &self.inp.tag, Self::submit_tag, cx))
+    }
+
+    /// The cards linked to this one, and a field to link another.
+    fn relation_editor(&self, b: &Board, card_id: &str, cx: &mut Context<Self>) -> Div {
+        const SHOWN: usize = 6;
+        let p = &self.pal;
+        let hover = p.hover;
+        let mut list = div().w_full().flex().flex_col().gap(px(2.));
+        for (link, other, lane) in b.links(card_id) {
+            let (open, remove) = (other.id.clone(), other.id.clone());
+            let finished = b.finishes(&lane.id);
+            let waiting = link == Link::BlockedBy && !finished;
+            list = list.child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .id(eid("link-open", &other.id))
+                            .flex_1()
+                            .min_w_0()
+                            .h(px(30.))
+                            .px(px(6.))
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(8.))
+                            .rounded(px(7.))
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(hx(hover)))
+                            .tooltip(tooltip(p, "Open card"))
+                            .child(label(link.name(), 10.5, 600., if waiting { p.bad } else { p.muted }).w(px(84.)).flex_none())
+                            .child(label_trunc(other.title.clone(), 12., 500., if finished { p.muted } else { p.text }).flex_1())
+                            .child(label_trunc(lane.name.clone(), 10., 400., p.muted).max_w(px(130.)))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.close_modal();
+                                this.s.open_card(&open);
+                                cx.notify();
+                            })),
+                    )
+                    .child(icon_button(eid("link-remove", &other.id), p, "x", "Remove relation", 24.).on_click(cx.listener(
+                        move |this, _, _, cx| {
+                            this.s.remove_link(&remove);
+                            cx.notify();
+                        },
+                    ))),
+            );
+        }
+
+        let current = self.s.link_kind;
+        let kind = div()
+            .id("link-kind")
+            .relative()
+            .w(px(124.))
+            .flex_none()
+            .h(px(30.))
+            .flex()
+            .flex_row()
+            .items_center()
+            .px(px(10.))
+            .gap(px(6.))
+            .rounded(px(8.))
+            .bg(hx(p.field))
+            .border_1()
+            .border_color(hx(p.border))
+            .cursor_pointer()
+            .hover(move |s| s.bg(hx(hover)))
+            .child(measure(&self.rects, "link-kind"))
+            .child(label_trunc(current.name(), 11.5, 400., p.text).flex_1())
+            .child(icon("chevron-down", 12., p.muted))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                let items = Link::ALL
+                    .into_iter()
+                    .map(|l| MenuItem { checked: l == current, ..action(l.name(), "link", move |this, _, _| this.s.link_kind = l) })
+                    .collect();
+                let at = this.rects.borrow().get("link-kind").copied();
+                if let Some(r) = at {
+                    this.open_menu(items, point(r.origin.x, r.origin.y + r.size.height + px(4.)));
+                }
+                cx.notify();
+            }));
+        let adder = div()
+            .w_full()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(6.))
+            .child(kind)
+            .child(input_frame(p, 30.).flex_1().child(
+                Input::new(&self.inp.link).context_menu(field_menu(cx.weak_entity(), self.inp.link.clone())).appearance(false).w_full().h_full().px(px(0.)).text_size(px(11.5)),
+            ));
+
+        let matches = self.s.link_matches();
+        let more = matches.len().saturating_sub(SHOWN);
+        let mut found = div().w_full().flex().flex_col();
+        if matches.is_empty() && !self.s.link_draft.trim().is_empty() {
+            found = found.child(label("No other cards match.", 10.5, 400., p.muted).p(px(6.)));
+        }
+        for (c, lane) in matches.into_iter().take(SHOWN) {
+            let id = c.id.clone();
+            found = found.child(
+                div()
+                    .id(eid("link-match", &c.id))
+                    .w_full()
+                    .h(px(30.))
+                    .px(px(6.))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(8.))
+                    .rounded(px(7.))
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hx(hover)))
+                    .child(icon("plus", 12., p.muted))
+                    .child(label_trunc(c.title.clone(), 12., 500., p.text).flex_1())
+                    .child(label_trunc(lane.name.clone(), 10., 400., p.muted).max_w(px(130.)))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.link_card(&id, window, cx);
+                        cx.notify();
+                    })),
+            );
+        }
+        if more > 0 {
+            found = found.child(label(format!("{more} more. Keep typing to narrow it down."), 10.5, 400., p.muted).p(px(6.)));
+        }
+        div().w_full().flex().flex_col().gap(px(5.)).child(list).child(adder).child(found)
     }
 
     fn check_adder(&self, cx: &mut Context<Self>) -> Div {

@@ -53,6 +53,8 @@ pub struct State {
     pub lane_draft: String,
     pub check_draft: String,
     pub tag_draft: String,
+    pub link_draft: String,
+    pub link_kind: core::Link,
     pub focus_card: String,
 
     // Modal state.
@@ -110,6 +112,8 @@ impl State {
             lane_draft: String::new(),
             check_draft: String::new(),
             tag_draft: String::new(),
+            link_draft: String::new(),
+            link_kind: core::Link::BlockedBy,
             focus_card: String::new(),
             modal: Modal::None,
             modal_title: String::new(),
@@ -421,10 +425,17 @@ impl State {
         let mut cp = src.clone();
         cp.id = core::new_id("board");
         cp.name = format!("{} copy", src.name);
+        let mut ids = std::collections::HashMap::new();
         for col in &mut cp.columns {
             col.id = core::new_id("col");
             for card in &mut col.cards {
-                card.id = core::new_id("card");
+                let id = core::new_id("card");
+                ids.insert(std::mem::replace(&mut card.id, id.clone()), id);
+            }
+        }
+        for r in cp.columns.iter_mut().flat_map(|c| &mut c.cards).flat_map(|c| &mut c.relations) {
+            if let Some(id) = ids.get(&r.card) {
+                r.card = id.clone();
             }
         }
         w.active_board = cp.id.clone();
@@ -601,6 +612,7 @@ impl State {
         let mut cp = col.cards[at].clone();
         cp.id = core::new_id("card");
         cp.title = format!("{} copy", cp.title);
+        cp.relations.clear();
         for ch in &mut cp.checklist {
             ch.id = core::new_id("chk");
         }
@@ -631,6 +643,38 @@ impl State {
     pub fn toggle_check(&mut self, card_id: &str, check_id: &str) {
         if let Some(ch) = self.card_mut(card_id).and_then(|c| c.checklist.iter_mut().find(|x| x.id == check_id)) {
             ch.done = !ch.done;
+        }
+        self.save();
+    }
+
+    // Relations, edited in the dialog of the card `modal_target`.
+
+    /// The cards the relation field offers: those that match what is typed
+    /// and have no link with this card yet.
+    pub fn link_matches(&self) -> Vec<(&Card, &Column)> {
+        let q = self.link_draft.trim().to_lowercase();
+        let Some(b) = self.board().filter(|_| !q.is_empty()) else { return vec![] };
+        let linked: Vec<&str> = b.links(&self.modal_target).iter().map(|(_, c, _)| c.id.as_str()).collect();
+        b.columns
+            .iter()
+            .flat_map(|col| col.cards.iter().map(move |c| (c, col)))
+            .filter(|(c, _)| c.id != self.modal_target && !linked.contains(&c.id.as_str()) && c.title.to_lowercase().contains(&q))
+            .collect()
+    }
+
+    pub fn add_link(&mut self, other: &str) -> bool {
+        let (id, kind) = (self.modal_target.clone(), self.link_kind);
+        let added = self.board_mut().is_some_and(|b| b.link(&id, kind, other));
+        if added {
+            self.save();
+        }
+        added
+    }
+
+    pub fn remove_link(&mut self, other: &str) {
+        let id = self.modal_target.clone();
+        if let Some(b) = self.board_mut() {
+            b.unlink(&id, other);
         }
         self.save();
     }
@@ -679,6 +723,8 @@ impl State {
         self.modal_error.clear();
         self.check_draft.clear();
         self.tag_draft.clear();
+        self.link_draft.clear();
+        self.link_kind = core::Link::BlockedBy;
         self.input2 = self.board().and_then(|b| b.find(id)).map(|(c, _)| c.due.clone()).unwrap_or_default();
     }
 
@@ -926,6 +972,35 @@ pub mod tests {
         s.apply_due_days_draft();
         s.remove_tag("home");
         assert_eq!((s.rules().unwrap().due_days, s.rules().unwrap().tags.len()), (None, 1));
+    }
+
+    #[test]
+    fn relations_are_picked_saved_and_copied() {
+        let mut s = test_state();
+        s.open_card("card_bike");
+        assert!(s.link_matches().is_empty());
+        let title = s.board().unwrap().find("card_paint").unwrap().0.title.to_uppercase();
+        s.link_draft = title;
+        assert_eq!(s.link_matches().iter().map(|(c, _)| c.id.as_str()).collect::<Vec<_>>(), ["card_paint"]);
+        assert!(s.add_link("card_paint"));
+        assert!(s.link_matches().is_empty());
+        let back = core::parse_backup(s.export_json().as_bytes()).unwrap();
+        assert_eq!(back.workspaces, s.data.workspaces);
+
+        // A copied card starts without links; a copied board links its own cards.
+        s.duplicate_card("card_bike");
+        assert_eq!(s.board().unwrap().links("card_paint").len(), 1);
+        let first = s.board().unwrap().id.clone();
+        s.duplicate_board(&first);
+        let b = s.board().unwrap();
+        assert_ne!(b.id, first);
+        let bike = b.columns.iter().flat_map(|c| &c.cards).find(|c| !c.relations.is_empty()).unwrap();
+        assert_eq!(b.links(&bike.id).len(), 1);
+
+        s.open_board(&first);
+        s.open_card("card_paint");
+        s.remove_link("card_bike");
+        assert!(s.board().unwrap().links("card_bike").is_empty());
     }
 
     #[test]

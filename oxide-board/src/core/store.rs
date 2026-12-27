@@ -187,6 +187,7 @@ pub fn normalize(d: &mut Data) {
                     }
                 }
             }
+            b.clean_links();
         }
         ws.fix_current();
     }
@@ -233,7 +234,7 @@ mod tests {
 
     #[test]
     fn reads_go_nulls_and_repairs() {
-        let json = r#"{"version":0,"workspaces":[{"id":"w","name":"W","boards":[{"id":"b","name":"B","color":"neon","columns":[{"id":"c","name":"C","limit":-2,"rules":{"label":"neon","tags":null,"dueDays":-4},"cards":null},{"id":"c2","name":"D","rules":null,"cards":[]}]}],"activeBoard":"gone","theme":"nope"}],"activeWorkspace":"x","settings":{"theme":"","accent":"","compact":false,"fontSize":0,"acrylic":false}}"#;
+        let json = r#"{"version":0,"workspaces":[{"id":"w","name":"W","boards":[{"id":"b","name":"B","color":"neon","columns":[{"id":"c","name":"C","limit":-2,"rules":{"label":"neon","tags":null,"dueDays":-4},"cards":null},{"id":"c2","name":"D","rules":null,"cards":[{"id":"x","relations":[{"kind":"blockedBy","card":"y"},{"kind":"relates","card":"gone"},{"kind":"odd","card":"y"},{"kind":"relates","card":"x"}]},{"id":"y","relations":[{"kind":"blockedBy","card":"x"}]},{"id":"z","relations":null}]}]}],"activeBoard":"gone","theme":"nope"}],"activeWorkspace":"x","settings":{"theme":"","accent":"","compact":false,"fontSize":0,"acrylic":false}}"#;
         let mut d: Data = serde_json::from_str(json).unwrap();
         normalize(&mut d);
         let ws = &d.workspaces[0];
@@ -243,6 +244,8 @@ mod tests {
         assert_eq!(ws.boards[0].columns[0].limit, 0);
         assert_eq!(ws.boards[0].columns[0].rules, Rules { due_days: Some(0), ..Default::default() });
         assert!(ws.boards[0].columns[1].rules.is_empty());
+        let links: Vec<_> = ws.boards[0].columns[1].cards.iter().map(|c| c.relations.len()).collect();
+        assert_eq!(links, [1, 0, 0]);
         assert_eq!(d.active_workspace, "w");
         assert_eq!(d.settings.font_size, 14.0);
         assert_eq!(d.settings.accent, "coral");

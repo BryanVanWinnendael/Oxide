@@ -1,6 +1,7 @@
 //! The board page (ui_board.go): header, lanes, cards, composers and the
 //! sidebar's board list, with drag and drop.
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::prelude::*;
@@ -11,7 +12,7 @@ use gpui_component::scroll::ScrollableElement;
 use super::kit::*;
 use super::menu::field_menu;
 use super::{BoardDrag, CardDrag, Ghost, LaneDrag, MainView};
-use crate::core::{Board, Card, Column, LABEL_COLORS, Rules};
+use crate::core::{Board, Card, Column, LABEL_COLORS, LinkCount, Rules};
 use crate::state::{Page, plural, short_date};
 use crate::theme::{Palette, label_color, label_name};
 
@@ -19,7 +20,7 @@ pub const LANE_WIDTH: f32 = 288.0;
 const CARD_GAP: f32 = 8.0;
 
 /// A card's face, shared by the tile and its drag ghost.
-pub fn card_face(card: &Card, p: &Palette, today: jiff::civil::Date) -> Div {
+pub fn card_face(card: &Card, links: LinkCount, p: &Palette, today: jiff::civil::Date) -> Div {
     let (done, total) = card.checklist_progress();
     let mut col = div().flex_1().min_w_0().flex().flex_col().gap(px(7.));
     if !card.label.is_empty() {
@@ -29,7 +30,7 @@ pub fn card_face(card: &Card, p: &Palette, today: jiff::civil::Date) -> Div {
     if !card.tags.is_empty() {
         col = col.child(div().w_full().flex().flex_row().flex_wrap().gap(px(4.)).children(card.tags.iter().map(|t| tag_chip(t, p, p.field))));
     }
-    if !card.due.is_empty() || total > 0 || !card.description.is_empty() {
+    if !card.due.is_empty() || total > 0 || !card.description.is_empty() || links != LinkCount::default() {
         let chip = |ic: &str, text: String, tone, bg| {
             div()
                 .h(px(20.))
@@ -43,7 +44,11 @@ pub fn card_face(card: &Card, p: &Palette, today: jiff::civil::Date) -> Div {
                 .child(icon(ic, 11., tone))
                 .child(label(text, 10., 600., tone))
         };
-        let mut row = div().flex().flex_row().gap(px(6.)).items_center();
+        let mut row = div().w_full().flex().flex_row().flex_wrap().gap(px(6.)).items_center();
+        if links.blockers > 0 {
+            let text = if links.blockers == 1 { "Blocked".to_string() } else { format!("Blocked by {}", links.blockers) };
+            row = row.child(chip("lock", text, p.bad, p.bad.alpha(0.12)));
+        }
         if !card.due.is_empty() {
             let (tone, bg) = if card.overdue(today) { (p.bad, p.bad.alpha(0.12)) } else { (p.muted, p.field) };
             row = row.child(chip("calendar", short_date(&card.due, today), tone, bg));
@@ -51,6 +56,9 @@ pub fn card_face(card: &Card, p: &Palette, today: jiff::civil::Date) -> Div {
         if total > 0 {
             let (tone, bg) = if done == total { (p.good, p.good.alpha(0.12)) } else { (p.muted, p.field) };
             row = row.child(chip("checklist", format!("{done}/{total}"), tone, bg));
+        }
+        if links.others > 0 {
+            row = row.child(chip("link", links.others.to_string(), p.muted, p.field));
         }
         if !card.description.is_empty() {
             row = row.child(div().id("has-desc").tooltip(tooltip(p, "Has a description")).child(icon("text", 12., p.muted)));
@@ -259,8 +267,9 @@ impl MainView {
             .pb(px(18.))
             .pl(px(18.))
             .gap(px(12.));
+        let links = b.link_counts();
         for col in &b.columns {
-            row = row.child(self.lane(b, col, cx));
+            row = row.child(self.lane(b, col, &links, cx));
         }
         row = row.child(self.add_lane_tile(cx));
         let ids: Vec<String> = b.columns.iter().map(|c| c.id.clone()).collect();
@@ -297,7 +306,7 @@ impl MainView {
             .overflow_x_scrollbar()
     }
 
-    fn lane(&self, b: &Board, col: &Column, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn lane(&self, b: &Board, col: &Column, links: &HashMap<String, LinkCount>, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let p = &self.pal;
         let drag_over = self.card_drop.as_ref().is_some_and(|(lane, _)| *lane == col.id);
         let before = self.card_drop.as_ref().map(|(_, b)| b.clone()).unwrap_or_default();
@@ -309,7 +318,7 @@ impl MainView {
                 continue;
             }
             visible += 1;
-            list = list.child(self.card_tile(col, card, drag_over && before == card.id, cx));
+            list = list.child(self.card_tile(col, card, links.get(&card.id).copied().unwrap_or_default(), drag_over && before == card.id, cx));
         }
         if drag_over && before.is_empty() {
             list = list.child(div().w_full().h(px(3.)).flex_none().rounded(px(2.)).bg(hx(p.accent)));
@@ -510,7 +519,7 @@ impl MainView {
             })
     }
 
-    fn card_tile(&self, col: &Column, card: &Card, drop_here: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn card_tile(&self, col: &Column, card: &Card, links: LinkCount, drop_here: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let p = &self.pal;
         let today = (self.s.today)();
         let dragging = *self.dragging.borrow() == card.id;
@@ -527,7 +536,7 @@ impl MainView {
             .flex_none()
             .cursor_pointer()
             .child(
-                card_face(card, p, today)
+                card_face(card, links, p, today)
                     .when(focus, |d| d.border_color(hx(p.accent.alpha(0.65))))
                     .when(!focus, |d| d.hover(move |s| s.border_color(hx(hover_border)))),
             )
@@ -567,7 +576,7 @@ impl MainView {
                         div()
                             .w(px(LANE_WIDTH - 18.))
                             .opacity(0.95)
-                            .child(card_face(&card, &p, today).border_color(hx(p.accent.alpha(0.45))))
+                            .child(card_face(&card, links, &p, today).border_color(hx(p.accent.alpha(0.45))))
                             .into_any_element()
                     }))
                 })

@@ -1,6 +1,8 @@
 //! Everything Oxide Board keeps between launches. The JSON layout matches the
 //! original Go Board's field for field, so its `goboard.json` loads unchanged.
 
+use std::collections::{HashMap, HashSet};
+
 use serde::{Deserialize, Deserializer, Serialize};
 
 /// Go writes a nil slice as `null`; read that back as an empty list.
@@ -203,8 +205,80 @@ pub struct Card {
     pub due: String,
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Vec::is_empty")]
     pub checklist: Vec<Check>,
+    /// Links to other cards on the board. Each is kept on one of its two
+    /// cards; `Board::links` reads them from both sides.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Vec::is_empty")]
+    pub relations: Vec<Relation>,
     #[serde(rename = "createdAt", default, skip_serializing_if = "String::is_empty")]
     pub created_at: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Relation {
+    /// "blockedBy", "duplicates" or "relates".
+    #[serde(default)]
+    pub kind: String,
+    /// The other card's ID.
+    #[serde(default)]
+    pub card: String,
+}
+
+/// How a card relates to another one, seen from that card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Link {
+    BlockedBy,
+    Blocks,
+    RelatesTo,
+    Duplicates,
+    DuplicatedBy,
+}
+
+impl Link {
+    pub const ALL: [Link; 5] = [Link::BlockedBy, Link::Blocks, Link::RelatesTo, Link::Duplicates, Link::DuplicatedBy];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Link::BlockedBy => "Blocked by",
+            Link::Blocks => "Blocks",
+            Link::RelatesTo => "Relates to",
+            Link::Duplicates => "Duplicates",
+            Link::DuplicatedBy => "Duplicated by",
+        }
+    }
+
+    /// The same link seen from the other card.
+    pub fn reverse(self) -> Link {
+        match self {
+            Link::BlockedBy => Link::Blocks,
+            Link::Blocks => Link::BlockedBy,
+            Link::RelatesTo => Link::RelatesTo,
+            Link::Duplicates => Link::DuplicatedBy,
+            Link::DuplicatedBy => Link::Duplicates,
+        }
+    }
+
+    /// How the file names it, or None when the other card keeps it.
+    fn stored(self) -> Option<&'static str> {
+        match self {
+            Link::BlockedBy => Some("blockedBy"),
+            Link::RelatesTo => Some("relates"),
+            Link::Duplicates => Some("duplicates"),
+            Link::Blocks | Link::DuplicatedBy => None,
+        }
+    }
+
+    fn from_stored(kind: &str) -> Option<Link> {
+        Link::ALL.into_iter().find(|l| l.stored() == Some(kind))
+    }
+}
+
+/// How many links a card has, for its face.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct LinkCount {
+    /// Cards it waits for that are not finished.
+    pub blockers: usize,
+    /// Every other link.
+    pub others: usize,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -341,6 +415,86 @@ impl Board {
         self.columns.iter_mut().find_map(|col| col.cards.iter_mut().find(|c| c.id == card_id))
     }
 
+    /// Whether cards in this lane are finished: the last lane of a board with
+    /// more than one.
+    pub fn finishes(&self, col_id: &str) -> bool {
+        self.columns.len() > 1 && self.columns.last().is_some_and(|c| c.id == col_id)
+    }
+
+    /// The cards linked to this one and their lanes, grouped by link.
+    pub fn links(&self, card_id: &str) -> Vec<(Link, &Card, &Column)> {
+        let mut list = vec![];
+        for col in &self.columns {
+            for c in &col.cards {
+                for r in &c.relations {
+                    let Some(link) = Link::from_stored(&r.kind) else { continue };
+                    if c.id == card_id {
+                        list.extend(self.find(&r.card).map(|(o, lane)| (link, o, lane)));
+                    } else if r.card == card_id {
+                        list.push((link.reverse(), c, col));
+                    }
+                }
+            }
+        }
+        list.sort_by_key(|(link, ..)| *link);
+        list
+    }
+
+    /// The link counts of every card that has links.
+    pub fn link_counts(&self) -> HashMap<String, LinkCount> {
+        let mut counts: HashMap<String, LinkCount> = HashMap::new();
+        for c in self.columns.iter().flat_map(|c| &c.cards) {
+            for r in &c.relations {
+                let Some((_, lane)) = self.find(&r.card) else { continue };
+                let own = counts.entry(c.id.clone()).or_default();
+                if r.kind == "blockedBy" && !self.finishes(&lane.id) { own.blockers += 1 } else { own.others += 1 }
+                counts.entry(r.card.clone()).or_default().others += 1;
+            }
+        }
+        counts
+    }
+
+    /// Links two cards. A pair has one link, so this replaces an earlier one.
+    pub fn link(&mut self, card_id: &str, link: Link, other: &str) -> bool {
+        if card_id == other || self.find(card_id).is_none() || self.find(other).is_none() {
+            return false;
+        }
+        self.unlink(card_id, other);
+        let (holder, target, link) = match link.stored() {
+            Some(_) => (card_id, other, link),
+            None => (other, card_id, link.reverse()),
+        };
+        if let (Some(c), Some(kind)) = (self.find_mut(holder), link.stored()) {
+            c.relations.push(Relation { kind: kind.into(), card: target.into() });
+        }
+        true
+    }
+
+    pub fn unlink(&mut self, a: &str, b: &str) {
+        for (from, to) in [(a, b), (b, a)] {
+            if let Some(c) = self.find_mut(from) {
+                c.relations.retain(|r| r.card != to);
+            }
+        }
+    }
+
+    /// Drops links to cards that are gone, unknown links, and all but the
+    /// first link of a pair.
+    pub fn clean_links(&mut self) {
+        if self.columns.iter().flat_map(|c| &c.cards).all(|c| c.relations.is_empty()) {
+            return;
+        }
+        let ids: HashSet<String> = self.columns.iter().flat_map(|c| &c.cards).map(|c| c.id.clone()).collect();
+        let mut pairs = HashSet::new();
+        for c in self.columns.iter_mut().flat_map(|c| &mut c.cards) {
+            let id = c.id.clone();
+            c.relations.retain(|r| {
+                let pair = if id < r.card { (id.clone(), r.card.clone()) } else { (r.card.clone(), id.clone()) };
+                r.card != id && ids.contains(&r.card) && Link::from_stored(&r.kind).is_some() && pairs.insert(pair)
+            });
+        }
+    }
+
     pub fn card_count(&self) -> usize {
         self.columns.iter().map(|c| c.cards.len()).sum()
     }
@@ -381,6 +535,7 @@ impl Board {
         for col in &mut self.columns {
             if let Some(i) = col.cards.iter().position(|c| c.id == card_id) {
                 col.cards.remove(i);
+                self.clean_links();
                 return true;
             }
         }
@@ -391,6 +546,7 @@ impl Board {
         match self.column_index(col_id) {
             Some(i) => {
                 self.columns.remove(i);
+                self.clean_links();
                 true
             }
             None => false,
@@ -460,6 +616,7 @@ fn card(id: &str, title: &str, label: &str, due: &str, desc: &str, checks: Vec<C
         due: due.into(),
         description: desc.into(),
         checklist: checks,
+        relations: vec![],
         created_at: "2026-11-02".into(),
     }
 }
@@ -619,6 +776,45 @@ mod tests {
         c.tags.push("Home".into());
         assert!(c.matches("home") && c.matches("#hom"));
         assert!(!c.matches("#batteries"));
+    }
+
+    #[test]
+    fn links_read_from_both_sides() {
+        let mut b = default_data().workspaces[0].boards[0].clone();
+        let seen = |b: &Board, id: &str| b.links(id).iter().map(|(l, c, _)| (*l, c.id.clone())).collect::<Vec<_>>();
+        assert!(b.link("card_bike", Link::BlockedBy, "card_paint"));
+        assert_eq!(seen(&b, "card_bike"), [(Link::BlockedBy, "card_paint".into())]);
+        assert_eq!(seen(&b, "card_paint"), [(Link::Blocks, "card_bike".into())]);
+        // The other way round replaces it, so two cards never block each other.
+        assert!(b.link("card_bike", Link::Blocks, "card_paint"));
+        assert_eq!(seen(&b, "card_bike"), [(Link::Blocks, "card_paint".into())]);
+        assert_eq!(seen(&b, "card_paint"), [(Link::BlockedBy, "card_bike".into())]);
+        for link in Link::ALL {
+            assert!(b.link("card_bike", link, "card_paint"));
+            assert_eq!(seen(&b, "card_bike"), [(link, "card_paint".into())]);
+            assert_eq!(seen(&b, "card_paint"), [(link.reverse(), "card_bike".into())]);
+        }
+        assert!(!b.link("card_bike", Link::RelatesTo, "card_bike"));
+        assert!(!b.link("card_bike", Link::RelatesTo, "gone"));
+        b.unlink("card_bike", "card_paint");
+        assert!(b.links("card_paint").is_empty() && b.link_counts().is_empty());
+    }
+
+    #[test]
+    fn blockers_count_until_the_last_lane() {
+        let mut b = default_data().workspaces[0].boards[0].clone();
+        b.link("card_bike", Link::BlockedBy, "card_paint");
+        b.link("card_bike", Link::RelatesTo, "card_shelf");
+        let count = |b: &Board, id: &str| b.link_counts().get(id).copied().unwrap_or_default();
+        assert_eq!(count(&b, "card_bike"), LinkCount { blockers: 1, others: 1 });
+        assert_eq!(count(&b, "card_paint"), LinkCount { blockers: 0, others: 1 });
+        b.move_card("card_paint", "col_home_done", "");
+        assert_eq!(count(&b, "card_bike"), LinkCount { blockers: 0, others: 2 });
+        // Deleting a card or its lane takes the links to it along.
+        b.delete_card("card_shelf");
+        assert_eq!(b.links("card_bike").len(), 1);
+        b.delete_column("col_home_done");
+        assert!(b.find("card_bike").unwrap().0.relations.is_empty());
     }
 
     #[test]

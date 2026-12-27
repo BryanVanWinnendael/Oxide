@@ -9,6 +9,7 @@ fn body(name: &str) -> Option<&'static str> {
         "lane" => r#"<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9 8h6M9 12h6"/>"#,
         "calendar" => r#"<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>"#,
         "checklist" => r#"<path d="m4 6 1.5 1.5L8 5M4 13l1.5 1.5L8 12"/><path d="M11 6.5h9M11 13.5h9M11 19h9"/><circle cx="5.8" cy="19" r="1.2"/>"#,
+        "link" => r#"<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>"#,
         "tag" => r#"<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4Z"/><circle cx="7.5" cy="7.5" r="1.2"/>"#,
         "arrow-right" => r#"<path d="M5 12h14M13 6l6 6-6 6"/>"#,
         "text" => r#"<path d="M4 6h16M4 12h16M4 18h10"/>"#,

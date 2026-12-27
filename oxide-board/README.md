@@ -14,6 +14,7 @@ the earlier Go version (Go Board) and reads its data file unchanged.
 - Boards with lanes and cards; drag cards between lanes and drag lanes to reorder them
 - Workspaces, each with its own boards and its own look; switch with the dots at the bottom of the sidebar
 - Labels, tags, due dates (overdue ones turn red), descriptions and checklists on cards
+- Relations between the cards of a board: blocked by, blocks, relates to, duplicates and duplicated by. A card shows "Blocked" until the cards it waits for reach the last lane
 - Card limits per lane: the count turns amber at the limit and red past it
 - Card rules per lane: new cards in the lane start with a label, tags, a due date a number of days ahead, and a checklist
 - Filter the board by text, by `#tag` or by label

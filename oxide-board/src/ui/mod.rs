@@ -104,6 +104,7 @@ pub struct Inputs {
     pub due: Entity<InputState>,
     pub check: Entity<InputState>,
     pub tag: Entity<InputState>,
+    pub link: Entity<InputState>,
     pub search: Entity<InputState>,
 }
 
@@ -175,6 +176,7 @@ impl MainView {
             due: new_input(window, cx, "YYYY-MM-DD"),
             check: new_input(window, cx, "Add an item"),
             tag: new_input(window, cx, "Add a tag"),
+            link: new_input(window, cx, "Find a card on this board"),
             search: new_input(window, cx, "Type a command…"),
         };
         let mut subs = vec![];
@@ -227,6 +229,7 @@ impl MainView {
             None,
         );
         sync(&inp.check, |t, v| t.s.check_draft = v, Some(Self::submit_check));
+        sync(&inp.link, |t, v| t.s.link_draft = v, Some(Self::submit_link));
         sync(&inp.tag, |t, v| t.s.tag_draft = v, Some(Self::submit_tag));
         sync(&inp.search, |t, v| t.s.search = v, Some(Self::run_first_command));
         subs.push(cx.subscribe_in(&inp.card_desc, window, |this, st, ev: &InputEvent, _, cx| {
@@ -482,7 +485,7 @@ impl MainView {
             st.set_placeholder(due_hint, window, cx);
             st.set_value(due, window, cx);
         });
-        for input in [&self.inp.check, &self.inp.tag] {
+        for input in [&self.inp.check, &self.inp.tag, &self.inp.link] {
             input.update(cx, |st, cx| st.set_value("", window, cx));
         }
     }
@@ -509,6 +512,20 @@ impl MainView {
         if self.s.add_tag(&draft) {
             self.s.tag_draft.clear();
             self.inp.tag.update(cx, |st, cx| st.set_value("", window, cx));
+        }
+    }
+
+    /// Enter in the relation field links the first card it offers.
+    fn submit_link(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(id) = self.s.link_matches().first().map(|(c, _)| c.id.clone()) {
+            self.link_card(&id, window, cx);
+        }
+    }
+
+    pub(super) fn link_card(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.s.add_link(id) {
+            self.s.link_draft.clear();
+            self.inp.link.update(cx, |st, cx| st.set_value("", window, cx));
         }
     }
 
